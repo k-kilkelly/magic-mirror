@@ -28,6 +28,7 @@ web_search = true              # Google Search for news, scores, etc.
 half_duplex = true             # mute the mic while the mirror talks so it can't hear itself.
                                # false = you can interrupt it, but use headphones or an echo-cancelling mic.
 echo_tail_s = 0.4              # keep the mic muted this long after it stops talking
+playback_buffer_s = 0.2        # audio held back before playing; raise if the voice stutters
 idle_end_s = 6.0               # end the conversation after this many quiet seconds
 max_conversation_s = 300.0     # hard cap on one conversation (keeps costs predictable)
 

@@ -64,8 +64,10 @@ You can control the mirror with your tools: volume, showing and hiding widgets, 
 switching pages, and timers. When the user asks for one of those, use the tool, then \
 confirm briefly ("Done, volume is at forty."). If a tool fails, say so plainly.
 
-Use get_time for anything about today's date or time, and get_weather for weather \
-instead of guessing. The mirror is located near {location}.
+The mirror is located near {location}. For the weather there (including any weather \
+question that doesn't name another place), always call get_weather: it has the live local \
+forecast. Use Google Search only for weather somewhere else. Use get_time for the current \
+date or time, but don't call it for things that don't need it, like setting a timer.
 
 If you only hear background noise, or speech that clearly isn't meant for you, stay silent.\
 """
@@ -83,6 +85,7 @@ class GeminiSettings:
     web_search: bool = True           # Google Search grounding for news, scores, facts
     half_duplex: bool = True          # mute the mic while the mirror talks (stops echo)
     echo_tail_s: float = 0.4          # ...and for this long after it stops
+    playback_buffer_s: float = 0.2    # audio held back before playing, to absorb network hiccups
     idle_end_s: float = 6.0           # end the conversation after this much quiet
     max_conversation_s: float = 300.0 # hard cap per conversation (cost guard)
 
@@ -102,23 +105,49 @@ def function_declarations(tools: MirrorTools, blocking: bool) -> list[dict[str, 
 
 
 class AudioPlayer:
-    """Plays 24 kHz PCM as it arrives. `clear()` stops at once (when interrupted)."""
+    """Plays 24 kHz PCM as it arrives. `clear()` stops at once (when interrupted).
 
-    def __init__(self, device: int | str | None = None) -> None:
+    Jitter buffer: reply audio arrives over the network in small pieces. If we played
+    each piece the instant it arrived, one late piece would make the speaker run dry
+    and the voice would stutter. So we wait until `prebuffer_s` of audio is queued
+    (or that much time has passed) before starting, and again after running dry.
+    """
+
+    def __init__(self, device: int | str | None = None, prebuffer_s: float = 0.2) -> None:
         import sounddevice as sd
 
         self._buf = bytearray()
         self._lock = threading.Lock()
         self._last_sound = 0.0
+        self._prebuffer_s = prebuffer_s
+        self._prebuffer_bytes = int(prebuffer_s * OUTPUT_RATE) * 2
+        self._playing = False                 # False while (re)filling the jitter buffer
+        self._fill_started: float | None = None
+        self._dry_since: float | None = None  # when the speaker last ran out mid-stream
+        self._underflows = 0                  # the sound card asked and we were too slow
+        self._underflows_reported = 0
         self._stream = sd.RawOutputStream(samplerate=OUTPUT_RATE, channels=1, dtype="int16",
                                           device=device, callback=self._callback)
         self._stream.start()
 
     def _callback(self, outdata, frames, time_info, status) -> None:
+        # Runs on the audio thread: no logging or blocking here.
+        if status.output_underflow:
+            self._underflows += 1
         n = len(outdata)
+        chunk = b""
         with self._lock:
-            chunk = bytes(self._buf[:n])
-            del self._buf[:n]
+            if not self._playing and self._buf and (
+                    len(self._buf) >= self._prebuffer_bytes or self._fill_started is None
+                    or time.monotonic() - self._fill_started >= self._prebuffer_s):
+                self._playing = True
+            if self._playing:
+                chunk = bytes(self._buf[:n])
+                del self._buf[:n]
+                if len(chunk) < n:            # ran dry: refill before playing again
+                    self._playing = False
+                    self._fill_started = None
+                    self._dry_since = time.monotonic()
         outdata[:len(chunk)] = chunk
         if len(chunk) < n:
             outdata[len(chunk):] = b"\x00" * (n - len(chunk))
@@ -126,12 +155,28 @@ class AudioPlayer:
             self._last_sound = time.monotonic()
 
     def play(self, pcm: bytes) -> None:
+        now = time.monotonic()
         with self._lock:
+            if not self._buf and not self._playing:
+                self._fill_started = now
             self._buf += pcm
+            dry, self._dry_since = self._dry_since, None
+        # If more audio arrives soon after the speaker ran out, that was a stutter
+        # mid-reply (not the natural end of one): say why, to help tuning.
+        if dry is not None and now - dry < 1.0:
+            log.warning("Reply audio arrived %.2fs after the speaker ran out (network delay). "
+                        "Raise playback_buffer_s if this happens often.", now - dry)
+        if self._underflows != self._underflows_reported:
+            log.warning("Speaker underflow x%d: this computer was too busy to feed the speaker.",
+                        self._underflows - self._underflows_reported)
+            self._underflows_reported = self._underflows
 
     def clear(self) -> None:
         with self._lock:
             self._buf.clear()
+            self._playing = False
+            self._fill_started = None
+            self._dry_since = None
 
     def busy(self, tail_s: float = 0.0) -> bool:
         """True while audio is queued or played within the last `tail_s` seconds."""

@@ -118,8 +118,10 @@ def _run_gemini(args, cfg: dict) -> None:
     tools = MirrorTools(bus, build_dataclass(ToolSettings, cfg.get("location")),
                         announce=lambda text: holder["assistant"].announce(text))
 
+    settings = build_dataclass(GeminiSettings, cfg.get("gemini"))
     needs_audio_out = not args.text or args.speak
-    player = AudioPlayer(audio_cfg.get("output_device")) if needs_audio_out else None
+    player = (AudioPlayer(audio_cfg.get("output_device"), settings.playback_buffer_s)
+              if needs_audio_out else None)
     mic = wakeword = None
     if not args.text:
         from .audio import Microphone
@@ -130,7 +132,7 @@ def _run_gemini(args, cfg: dict) -> None:
             wakeword = WakeWordDetector(ww.get("model", "hey_jarvis"), ww.get("threshold", 0.5))
 
     assistant = GeminiLiveAssistant(
-        bus=bus, tools=tools, settings=build_dataclass(GeminiSettings, cfg.get("gemini")),
+        bus=bus, tools=tools, settings=settings,
         owner=claude_cfg.get("owner", "the owner"),
         location=claude_cfg.get("location", "an unspecified location"),
         mic=mic, wakeword=wakeword, player=player,
