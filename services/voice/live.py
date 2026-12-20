@@ -1,0 +1,452 @@
+"""Voice assistant backend using Gemini Live (speech in, speech out, one model).
+
+How it differs from the Claude backend
+--------------------------------------
+The Claude backend is a pipeline: Whisper turns your voice into text on the device,
+Claude answers in text, Piper reads the answer aloud. Here a single Gemini Live
+session does all three: we stream microphone audio to Gemini over a WebSocket and
+it streams spoken audio back. Replies start sooner, the voice sounds natural, and
+you can interrupt it.
+
+What stays the same: the wake word still runs locally (nothing is sent until you
+say it), and Gemini uses the same mirror tools (tools.py) as Claude.
+
+One conversation
+----------------
+1. The wake word fires (or you press Enter). We start recording straight away and
+   keep the audio while the session connects, so nothing you say is lost.
+2. Mic audio streams to Gemini in 80 ms chunks. Gemini decides when you've finished
+   a sentence, answers, and calls tools when it needs them.
+3. Reply audio (24 kHz) goes into a buffer that the speaker drains.
+4. When nobody has spoken for `idle_end_s`, we close the session and go back to
+   listening for the wake word.
+
+Echo
+----
+With an open mic, Gemini can hear its own voice through the speakers and answer
+itself. `half_duplex = true` sends silence instead of the mic while the mirror is
+speaking (and briefly after). The cost: you can't interrupt it by talking. Set it
+to false with headphones, or with a mic that cancels echo in hardware.
+
+The API key is read from the GEMINI_API_KEY environment variable. Never put it in
+this repo.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import queue
+import threading
+import time
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+
+from mirror_common.bus import MirrorBus
+
+from .audio import CHUNK
+from .tools import MirrorTools, ToolError
+
+log = logging.getLogger(__name__)
+
+INPUT_MIME = "audio/pcm;rate=16000"
+OUTPUT_RATE = 24000   # Gemini Live always replies with 24 kHz 16-bit mono PCM
+
+SYSTEM_PROMPT = """\
+You are the voice assistant built into a smart mirror in {owner}'s home. You are \
+speaking out loud through the mirror's speakers, so talk like a person:
+- Usually one to three short sentences. Answer first; offer more detail only if asked.
+- Don't read out lists, links or formatting.
+
+You can control the mirror with your tools: volume, showing and hiding widgets, \
+switching pages, and timers. When the user asks for one of those, use the tool, then \
+confirm briefly ("Done, volume is at forty."). If a tool fails, say so plainly.
+
+Use get_time for anything about today's date or time, and get_weather for weather \
+instead of guessing. The mirror is located near {location}.
+
+If you only hear background noise, or speech that clearly isn't meant for you, stay silent.\
+"""
+
+ANNOUNCE_PROMPT = ("You are the voice of a smart mirror. Read the user's message aloud "
+                   "exactly as written. Say nothing else.")
+
+
+@dataclass
+class GeminiSettings:
+    model: str = "gemini-live-1"
+    voice: str = "Kore"
+    language_code: str = "en-US"
+    thinking_level: str = "minimal"   # minimal (fastest) / low / medium / high
+    web_search: bool = True           # Google Search grounding for news, scores, facts
+    half_duplex: bool = True          # mute the mic while the mirror talks (stops echo)
+    echo_tail_s: float = 0.4          # ...and for this long after it stops
+    idle_end_s: float = 6.0           # end the conversation after this much quiet
+    max_conversation_s: float = 300.0 # hard cap per conversation (cost guard)
+
+
+def function_declarations(tools: MirrorTools, blocking: bool) -> list[dict[str, Any]]:
+    """Turn the Claude-style tool schemas in tools.py into Gemini function declarations."""
+    decls = []
+    for t in tools.schemas():
+        d: dict[str, Any] = {"name": t["name"], "description": t["description"],
+                             "parameters_json_schema": t["input_schema"]}
+        if blocking:
+            # The model waits for the result before it speaks. Our tools are fast, and
+            # this avoids "let me check..." followed by a second answer.
+            d["behavior"] = "BLOCKING"
+        decls.append(d)
+    return decls
+
+
+class AudioPlayer:
+    """Plays 24 kHz PCM as it arrives. `clear()` stops at once (when interrupted)."""
+
+    def __init__(self, device: int | str | None = None) -> None:
+        import sounddevice as sd
+
+        self._buf = bytearray()
+        self._lock = threading.Lock()
+        self._last_sound = 0.0
+        self._stream = sd.RawOutputStream(samplerate=OUTPUT_RATE, channels=1, dtype="int16",
+                                          device=device, callback=self._callback)
+        self._stream.start()
+
+    def _callback(self, outdata, frames, time_info, status) -> None:
+        n = len(outdata)
+        with self._lock:
+            chunk = bytes(self._buf[:n])
+            del self._buf[:n]
+        outdata[:len(chunk)] = chunk
+        if len(chunk) < n:
+            outdata[len(chunk):] = b"\x00" * (n - len(chunk))
+        if chunk:
+            self._last_sound = time.monotonic()
+
+    def play(self, pcm: bytes) -> None:
+        with self._lock:
+            self._buf += pcm
+
+    def clear(self) -> None:
+        with self._lock:
+            self._buf.clear()
+
+    def busy(self, tail_s: float = 0.0) -> bool:
+        """True while audio is queued or played within the last `tail_s` seconds."""
+        with self._lock:
+            if self._buf:
+                return True
+        return time.monotonic() - self._last_sound < tail_s
+
+    def close(self) -> None:
+        self._stream.stop()
+        self._stream.close()
+
+
+class GeminiLiveAssistant:
+    def __init__(self, *, bus: MirrorBus, tools: MirrorTools, settings: GeminiSettings,
+                 owner: str, location: str, mic=None, wakeword=None, player: AudioPlayer | None = None,
+                 show_transcript: bool = True, client: Any | None = None) -> None:
+        self.bus = bus
+        self.tools = tools
+        self.s = settings
+        self.mic = mic
+        self.wakeword = wakeword
+        self.player = player
+        self.show_transcript = show_transcript
+        self.system_prompt = SYSTEM_PROMPT.format(owner=owner, location=location)
+        if client is None:
+            from google import genai
+            # Reads GEMINI_API_KEY. The Live API is served on v1beta; the SDK's default
+            # API version answers Live connections with HTTP 404.
+            client = genai.Client(http_options={"api_version": "v1beta"})
+        self.client = client
+        self.announcements: queue.Queue[str] = queue.Queue()
+        self._state_now = ""
+        self._last_activity = 0.0
+        self._turn_done: asyncio.Event | None = None
+
+    def announce(self, text: str) -> None:
+        """Thread-safe: queue something to say when we're next idle (timers use this)."""
+        self.announcements.put(text)
+
+    # -------------------------------------------------------------- run modes
+
+    def run_wake_word(self) -> None:
+        assert self.mic and self.wakeword and self.player
+        self._state("idle")
+        log.info("Gemini Live: listening for the wake word... (Ctrl+C to quit)")
+        while True:
+            self._speak_announcements()
+            if self.wakeword.detect(self.mic.read()):
+                asyncio.run(self._conversation())
+                self.mic.flush()
+                self.wakeword.reset()
+
+    def run_push_to_talk(self) -> None:
+        assert self.mic and self.player
+        while True:
+            self._speak_announcements()
+            input("\nPress Enter, then speak... ")
+            self.mic.flush()
+            asyncio.run(self._conversation())
+
+    def run_text(self, speak: bool = False) -> None:
+        """Type instead of talk. Gemini still answers in audio; we print its transcript
+        and play the audio only with --speak."""
+        if speak:
+            assert self.player
+        asyncio.run(self._text_loop(speak))
+
+    # ------------------------------------------------------- live config
+
+    def _config(self, system_prompt: str | None = None, with_tools: bool = True):
+        from google.genai import types
+
+        s = self.s
+        tools: list[dict[str, Any]] = []
+        if with_tools:
+            if s.web_search:
+                tools.append({"google_search": {}})
+            # BLOCKING tools are only allowed with the default (minimal) thinking level.
+            tools.append({"function_declarations": function_declarations(
+                self.tools, blocking=s.thinking_level == "minimal")})
+        kwargs: dict[str, Any] = dict(
+            response_modalities=["AUDIO"],
+            system_instruction=system_prompt or self.system_prompt,
+            speech_config={"voice_config": {"prebuilt_voice_config": {"voice_name": s.voice}},
+                           "language_code": s.language_code},
+            input_audio_transcription={},
+            output_audio_transcription={},
+            tools=tools or None,
+        )
+        if s.thinking_level != "minimal":
+            kwargs["thinking_config"] = types.ThinkingConfig(thinking_level=s.thinking_level)
+        return types.LiveConnectConfig(**kwargs)
+
+    # ------------------------------------------------------- conversations
+
+    async def _conversation(self) -> None:
+        """One spoken conversation, from the wake word until it goes quiet."""
+        from google.genai import types
+
+        mic_q: asyncio.Queue[bytes] = asyncio.Queue()
+        stop = asyncio.Event()
+        silence = np.zeros(CHUNK, dtype=np.int16).tobytes()
+
+        async def pump_mic() -> None:
+            # Starts before the session connects, so the first words are kept.
+            while not stop.is_set():
+                chunk = await asyncio.to_thread(self.mic.read)
+                if self.s.half_duplex and self.player.busy(self.s.echo_tail_s):
+                    mic_q.put_nowait(silence)
+                else:
+                    mic_q.put_nowait(chunk.tobytes())
+
+        async def send_audio(session) -> None:
+            while True:
+                data = await mic_q.get()
+                await session.send_realtime_input(audio=types.Blob(data=data, mime_type=INPUT_MIME))
+
+        async def watchdog(start: float) -> None:
+            # Ends the conversation when it goes quiet, and keeps the mirror's state badge right.
+            while True:
+                await asyncio.sleep(0.2)
+                now = time.monotonic()
+                if self.player.busy(self.s.echo_tail_s):
+                    self._last_activity = now
+                    self._state("speaking")
+                elif self._state_now == "speaking":
+                    self._state("listening")
+                if now - self._last_activity > self.s.idle_end_s:
+                    log.info("Conversation ended (quiet for %.0fs).", self.s.idle_end_s)
+                    return
+                if now - start > self.s.max_conversation_s:
+                    log.info("Conversation ended (reached %.0fs cap).", self.s.max_conversation_s)
+                    return
+
+        mic_task = asyncio.create_task(pump_mic())
+        self._state("listening")
+        start = self._last_activity = time.monotonic()
+        tasks: list[asyncio.Task] = []
+        try:
+            async with self.client.aio.live.connect(model=self.s.model, config=self._config()) as session:
+                log.info("Gemini Live session open (%.2fs).", time.monotonic() - start)
+                tasks = [asyncio.create_task(send_audio(session)),
+                         asyncio.create_task(self._receive(session)),
+                         asyncio.create_task(watchdog(start))]
+                done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+                for t in done:
+                    if t.exception():
+                        raise t.exception()
+        except Exception as exc:
+            log.error("Gemini Live session failed: %s", _describe(exc))
+        finally:
+            for t in tasks:
+                t.cancel()
+            stop.set()
+            await asyncio.gather(mic_task, *tasks, return_exceptions=True)
+            self.player.clear()
+            self._state("idle")
+
+    async def _text_loop(self, speak: bool) -> None:
+        print("Type a question for the mirror (Ctrl+C to quit).")
+        cm = session = recv = None
+        self._turn_done = asyncio.Event()
+        try:
+            while True:
+                try:
+                    text = (await asyncio.to_thread(input, "\nYOU: ")).strip()
+                except EOFError:
+                    return
+                if not text:
+                    continue
+                if recv is None or recv.done():
+                    # First question, or the server closed an idle session: (re)connect.
+                    if cm is not None:
+                        await _quiet_exit(cm)
+                    cm = self.client.aio.live.connect(model=self.s.model, config=self._config())
+                    try:
+                        session = await cm.__aenter__()
+                    except Exception as exc:
+                        log.error("Could not connect to Gemini Live: %s", _describe(exc))
+                        cm = recv = None
+                        continue
+                    recv = asyncio.create_task(self._receive(session, play=speak))
+                self._turn_done.clear()
+                await session.send_client_content(
+                    turns={"role": "user", "parts": [{"text": text}]}, turn_complete=True)
+                waiter = asyncio.create_task(self._turn_done.wait())
+                await asyncio.wait([waiter, recv], return_when=asyncio.FIRST_COMPLETED)
+                waiter.cancel()
+                if recv.done() and recv.exception():
+                    log.error("Gemini Live session closed: %s", _describe(recv.exception()))
+                while speak and self.player.busy(0.2):
+                    await asyncio.sleep(0.1)
+        finally:
+            if recv is not None:
+                recv.cancel()
+            if cm is not None:
+                await _quiet_exit(cm)
+
+    async def _receive(self, session, play: bool = True) -> None:
+        """Handle everything the server sends: audio, transcripts, tool calls."""
+        user_text: list[str] = []
+        reply_text: list[str] = []
+        while True:   # session.receive() ends after each turn, so loop over turns
+            got_any = False
+            async for msg in session.receive():
+                got_any = True
+                sc = msg.server_content
+                if sc is not None:
+                    if sc.interrupted:
+                        if self.player:
+                            self.player.clear()
+                    if sc.input_transcription and sc.input_transcription.text:
+                        user_text.append(sc.input_transcription.text)
+                        self._last_activity = time.monotonic()
+                    if sc.output_transcription and sc.output_transcription.text:
+                        reply_text.append(sc.output_transcription.text)
+                    if sc.model_turn and sc.model_turn.parts:
+                        for part in sc.model_turn.parts:
+                            if part.inline_data and part.inline_data.data and play and self.player:
+                                self.player.play(part.inline_data.data)
+                                self._last_activity = time.monotonic()
+                    if sc.turn_complete:
+                        self._flush_transcripts(user_text, reply_text)
+                        user_text, reply_text = [], []
+                        if self._turn_done is not None:
+                            self._turn_done.set()
+                if msg.tool_call:
+                    await self._handle_tool_call(session, msg.tool_call)
+                if msg.go_away:
+                    log.info("Gemini will close the session in %s.", msg.go_away.time_left)
+            if not got_any:
+                raise ConnectionError("the Gemini Live session closed")
+
+    async def _handle_tool_call(self, session, tool_call) -> None:
+        from google.genai import types
+
+        self._state("thinking")
+        self._last_activity = time.monotonic()
+        responses = []
+        for fc in tool_call.function_calls or []:
+            args = dict(fc.args or {})
+            log.info("Tool call: %s(%s)", fc.name, args)
+            try:
+                result: dict[str, Any] = {"result": await asyncio.to_thread(self.tools.run, fc.name, args)}
+            except ToolError as exc:
+                result = {"error": str(exc)}
+            except Exception as exc:  # a bug in a tool shouldn't end the conversation
+                log.exception("Tool %s crashed", fc.name)
+                result = {"error": f"Internal error: {exc}"}
+            log.info("Tool result: %s", str(result)[:200])
+            responses.append(types.FunctionResponse(id=fc.id, name=fc.name, response=result))
+        await session.send_tool_response(function_responses=responses)
+        self._last_activity = time.monotonic()
+
+    # ------------------------------------------------------- announcements
+
+    def _speak_announcements(self) -> None:
+        while not self.announcements.empty():
+            text = self.announcements.get_nowait()
+            self._transcript("assistant", text)
+            print(f"\n  MIRROR: {text}\n", flush=True)
+            if self.player:
+                asyncio.run(self._say(text))
+
+    async def _say(self, text: str) -> None:
+        """Have Gemini read one sentence aloud in the same voice (timer alerts)."""
+        self._turn_done = asyncio.Event()
+        try:
+            async with self.client.aio.live.connect(
+                    model=self.s.model, config=self._config(ANNOUNCE_PROMPT, with_tools=False)) as session:
+                recv = asyncio.create_task(self._receive(session))
+                await session.send_client_content(
+                    turns={"role": "user", "parts": [{"text": text}]}, turn_complete=True)
+                await asyncio.wait_for(self._turn_done.wait(), timeout=15)
+                self._state("speaking")
+                while self.player.busy(0.2):
+                    await asyncio.sleep(0.1)
+                recv.cancel()
+        except Exception as exc:
+            log.error("Couldn't speak the announcement: %s", _describe(exc))
+        finally:
+            self._turn_done = None
+            self._state("idle")
+
+    # ------------------------------------------------------------- helpers
+
+    def _flush_transcripts(self, user_text: list[str], reply_text: list[str]) -> None:
+        said, reply = "".join(user_text).strip(), "".join(reply_text).strip()
+        if said:
+            print(f"\nYOU (heard): {said}", flush=True)
+            self._transcript("user", said)
+        if reply:
+            print(f"MIRROR: {reply}", flush=True)
+            self._transcript("assistant", reply)
+
+    def _state(self, state: str) -> None:
+        if state != self._state_now:
+            self._state_now = state
+            self.bus.send({"type": "voice.state", "state": state})
+
+    def _transcript(self, role: str, text: str) -> None:
+        if self.show_transcript:
+            self.bus.send({"type": "voice.transcript", "role": role, "text": text})
+
+
+async def _quiet_exit(cm) -> None:
+    try:
+        await cm.__aexit__(None, None, None)
+    except Exception:
+        pass
+
+
+def _describe(exc: BaseException) -> str:
+    text = str(exc) or type(exc).__name__
+    if "API key" in text or "401" in text or "403" in text or "PERMISSION_DENIED" in text:
+        return f"{text} (is GEMINI_API_KEY set to a valid key?)"
+    return text

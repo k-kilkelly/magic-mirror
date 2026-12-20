@@ -31,6 +31,13 @@ Python SDK picks the login up automatically). Or create an API key in the
 [Claude Console](https://platform.claude.com/) and set it:
 `$env:ANTHROPIC_API_KEY = "sk-ant-..."`. Never commit a key.
 
+### Gemini Live access (optional second backend)
+The `gemini` backend uses Gemini Live: one model hears you and talks back, with no
+Whisper or Piper. Install it with `uv pip install -e ".[voice,gemini]"`. Create a key in
+[Google AI Studio](https://aistudio.google.com/apikey), then in your own PowerShell window run
+`setx GEMINI_API_KEY "..."` and open a new terminal. Pick the backend with
+`backend = "gemini"` in `voice/config.toml`, or per run with `--backend gemini`.
+
 ### Models to download (one time)
 ```powershell
 python -m gestures.download_model                        # MediaPipe hand model, ~8 MB
@@ -55,6 +62,9 @@ python -m voice --list-devices    # find mic/speaker numbers -> [audio] in voice
 python -m voice --ptt             # press Enter, then talk
 python -m voice                   # say "hey Jarvis", then talk
 ```
+Add `--backend gemini` to any of those to compare with Gemini Live. With Gemini,
+one conversation stays open until nobody has spoken for `idle_end_s` seconds.
+
 Try: *"what's the weather tomorrow?"* (set your latitude/longitude in
 `voice/config.toml` first), *"turn the volume up a bit"*, *"hide the news"*,
 *"set a pasta timer for ten minutes"*, *"who won the game last night?"* (web search).

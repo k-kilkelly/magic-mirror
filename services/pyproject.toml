@@ -16,6 +16,9 @@ voice = [
     "faster-whisper>=1.0",
     "piper-tts>=1.2",
 ]
+gemini = [
+    "google-genai>=3.12",
+]
 gestures = [
     "mediapipe>=0.10.14",
     "opencv-python>=4.9",

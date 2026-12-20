@@ -1,0 +1,131 @@
+"""Tests for the Gemini Live backend, using a fake session (no network, key or audio)."""
+
+import asyncio
+from types import SimpleNamespace as NS
+
+from voice.live import GeminiLiveAssistant, GeminiSettings, function_declarations
+from voice.tools import MirrorTools, ToolSettings
+
+from test_brain import FakeBus
+
+
+def msg(server_content=None, tool_call=None):
+    return NS(server_content=server_content, tool_call=tool_call, go_away=None)
+
+
+def content(*, said=None, reply=None, audio=None, done=False, interrupted=False):
+    parts = [NS(inline_data=NS(data=audio))] if audio else None
+    return NS(interrupted=interrupted,
+              input_transcription=NS(text=said) if said else None,
+              output_transcription=NS(text=reply) if reply else None,
+              model_turn=NS(parts=parts) if parts else None,
+              turn_complete=done)
+
+
+class FakeSession:
+    """receive() yields one scripted turn per call, then the session 'closes'."""
+
+    def __init__(self, turns):
+        self.turns = list(turns)
+        self.tool_responses = []
+
+    async def receive(self):
+        if not self.turns:
+            return
+        for m in self.turns.pop(0):
+            yield m
+
+    async def send_tool_response(self, *, function_responses):
+        self.tool_responses.append(function_responses)
+
+
+class FakePlayer:
+    def __init__(self):
+        self.played, self.cleared = [], 0
+
+    def play(self, pcm):
+        self.played.append(pcm)
+
+    def clear(self):
+        self.cleared += 1
+
+    def busy(self, tail_s=0.0):
+        return False
+
+
+def make_assistant(bus=None, player=None):
+    bus = bus or FakeBus()
+    tools = MirrorTools(bus, ToolSettings(), announce=lambda text: None)
+    return GeminiLiveAssistant(bus=bus, tools=tools, settings=GeminiSettings(), owner="Keegan",
+                               location="home", player=player, client=object())
+
+
+def test_function_declarations_reuse_claude_tool_schemas():
+    tools = MirrorTools(FakeBus(), ToolSettings(), announce=lambda text: None)
+    decls = function_declarations(tools, blocking=True)
+    names = [d["name"] for d in decls]
+    assert names == [t["name"] for t in tools.schemas()]
+    vol = next(d for d in decls if d["name"] == "change_volume")
+    assert vol["parameters_json_schema"]["properties"]["delta"]["type"] == "integer"
+    assert vol["behavior"] == "BLOCKING"
+    assert "behavior" not in function_declarations(tools, blocking=False)[0]
+
+
+def test_config_is_accepted_by_the_sdk():
+    cfg = make_assistant()._config()
+    assert cfg.response_modalities == ["AUDIO"]
+    assert any(t.google_search is not None for t in cfg.tools)
+    decls = next(t.function_declarations for t in cfg.tools if t.function_declarations)
+    assert len(decls) == 10
+
+
+def test_tool_call_runs_mirror_tool_and_replies():
+    bus = FakeBus()
+    player = FakePlayer()
+    a = make_assistant(bus, player)
+    call = NS(function_calls=[NS(id="c1", name="change_volume", args={"delta": 10})])
+    session = FakeSession([
+        [msg(tool_call=call)],
+        [msg(content(said="turn it up a bit")),
+         msg(content(reply="Done, volume is at sixty.", audio=b"\x01\x00" * 4)),
+         msg(content(done=True))],
+    ])
+    try:
+        asyncio.run(a._receive(session))
+    except ConnectionError:
+        pass  # the fake session ran out of turns: that's how the real one ends too
+
+    assert bus.requests == [{"type": "volume.change", "delta": 10}]
+    (resp,), = session.tool_responses
+    assert resp.id == "c1" and resp.name == "change_volume"
+    assert "60" in resp.response["result"]
+    assert player.played == [b"\x01\x00" * 4]
+    transcripts = [m for m in bus.sent if m["type"] == "voice.transcript"]
+    assert transcripts == [
+        {"type": "voice.transcript", "role": "user", "text": "turn it up a bit"},
+        {"type": "voice.transcript", "role": "assistant", "text": "Done, volume is at sixty."},
+    ]
+
+
+def test_tool_error_goes_back_to_gemini():
+    bus = FakeBus(connected=False)   # mirror down: volume tools fail
+    a = make_assistant(bus, FakePlayer())
+    call = NS(function_calls=[NS(id="c2", name="get_volume", args={})])
+    session = FakeSession([[msg(tool_call=call)]])
+    try:
+        asyncio.run(a._receive(session))
+    except ConnectionError:
+        pass
+    (resp,), = session.tool_responses
+    assert "not connected" in resp.response["error"]
+
+
+def test_interruption_stops_playback():
+    player = FakePlayer()
+    a = make_assistant(player=player)
+    session = FakeSession([[msg(content(interrupted=True)), msg(content(done=True))]])
+    try:
+        asyncio.run(a._receive(session))
+    except ConnectionError:
+        pass
+    assert player.cleared == 1

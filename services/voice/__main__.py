@@ -4,6 +4,9 @@
     python -m voice --ptt           # press Enter, then speak
     python -m voice                 # full mode: say the wake word
     python -m voice --list-devices  # find your mic/speaker device numbers
+
+Add --backend gemini (or claude) to any of these to pick the voice backend;
+the default is `backend` in voice/config.toml.
 """
 
 from __future__ import annotations
@@ -32,6 +35,8 @@ def main() -> None:
     mode.add_argument("--ptt", action="store_true", help="push-to-talk with the Enter key")
     mode.add_argument("--list-devices", action="store_true", help="list audio devices and exit")
     p.add_argument("--speak", action="store_true", help="with --text: also speak replies aloud")
+    p.add_argument("--backend", choices=["claude", "gemini"],
+                   help="claude = Whisper + Claude + Piper; gemini = Gemini Live speech-to-speech")
     p.add_argument("--config", default=str(DEFAULT_CONFIG))
     args = p.parse_args()
 
@@ -42,6 +47,13 @@ def main() -> None:
         from .audio import list_devices
         print(list_devices())
         return
+
+    backend = args.backend or cfg.get("backend", "claude")
+    if backend == "gemini":
+        _run_gemini(args, cfg)
+        return
+    if backend != "claude":
+        raise SystemExit(f"Unknown backend {backend!r} (use 'claude' or 'gemini')")
 
     audio_cfg = cfg.get("audio", {})
     bus = MirrorBus(cfg.get("mirror_url", "ws://127.0.0.1:8765"), client_name="voice")
@@ -93,6 +105,55 @@ def main() -> None:
         bus.close()
         if mic:
             mic.close()
+
+
+def _run_gemini(args, cfg: dict) -> None:
+    """Gemini Live backend: same wake word, mic and tools; Gemini hears and speaks."""
+    from .live import AudioPlayer, GeminiLiveAssistant, GeminiSettings
+
+    audio_cfg = cfg.get("audio", {})
+    claude_cfg = cfg.get("claude", {})
+    bus = MirrorBus(cfg.get("mirror_url", "ws://127.0.0.1:8765"), client_name="voice")
+    holder: dict = {}
+    tools = MirrorTools(bus, build_dataclass(ToolSettings, cfg.get("location")),
+                        announce=lambda text: holder["assistant"].announce(text))
+
+    needs_audio_out = not args.text or args.speak
+    player = AudioPlayer(audio_cfg.get("output_device")) if needs_audio_out else None
+    mic = wakeword = None
+    if not args.text:
+        from .audio import Microphone
+        mic = Microphone(audio_cfg.get("input_device"))
+        if not args.ptt:
+            from .wakeword import WakeWordDetector
+            ww = cfg.get("wakeword", {})
+            wakeword = WakeWordDetector(ww.get("model", "hey_jarvis"), ww.get("threshold", 0.5))
+
+    assistant = GeminiLiveAssistant(
+        bus=bus, tools=tools, settings=build_dataclass(GeminiSettings, cfg.get("gemini")),
+        owner=claude_cfg.get("owner", "the owner"),
+        location=claude_cfg.get("location", "an unspecified location"),
+        mic=mic, wakeword=wakeword, player=player,
+        show_transcript=cfg.get("loop", {}).get("show_transcript", True))
+    holder["assistant"] = assistant
+    log.info("Voice backend: Gemini Live (%s)", assistant.s.model)
+
+    try:
+        if args.text:
+            assistant.run_text(speak=args.speak)
+        elif args.ptt:
+            assistant.run_push_to_talk()
+        else:
+            assistant.run_wake_word()
+    except KeyboardInterrupt:
+        print()
+    finally:
+        bus.send({"type": "voice.state", "state": "idle"})
+        bus.close()
+        if mic:
+            mic.close()
+        if player:
+            player.close()
 
 
 if __name__ == "__main__":
