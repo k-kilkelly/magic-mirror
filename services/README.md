@@ -91,4 +91,5 @@ To start both at boot, follow the instructions at the top of
 | Cursor jittery / laggy | `smoothing_min_cutoff` down / `smoothing_beta` up |
 | Pinch starts too easily / too hard | `pinch_on` down / up |
 | Swipes trigger when you're just moving | `swipe_min_distance` up |
+| Swipes hard to trigger | `swipe_min_distance` down, `swipe_window_s` up, `swipe_grace_frames` up |
 | Gestures slow on the Pi | camera `width`/`height` down (e.g. 480x360) |

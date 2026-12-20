@@ -68,10 +68,12 @@ class RecognizerConfig:
     pinch_off: float = 0.55
     confirm_frames: int = 3
     open_fingers: int = 4             # fingers that must be straight for an "open hand"
-    swipe_window_s: float = 0.35
-    swipe_min_distance: float = 0.25  # fraction of the camera image width
-    swipe_max_slope: float = 0.6      # |dy|/|dx| above this is not horizontal enough
+    swipe_window_s: float = 0.5
+    swipe_min_distance: float = 0.18  # fraction of the camera image width
+    swipe_max_slope: float = 0.8      # |dy|/|dx| above this is not horizontal enough
     swipe_cooldown_s: float = 0.8
+    swipe_open_fingers: int = 3       # a fast hand blurs, so swipes accept one curled-looking finger
+    swipe_grace_frames: int = 3       # not-open frames tolerated mid-swipe (motion blur)
     hold_s: float = 1.0
     hold_radius: float = 0.03         # how still is "still" (fraction of the image)
 
@@ -115,9 +117,9 @@ class GestureRecognizer:
                 events.append(GestureEvent("pinch_move", self._xy()))
                 self._last_move_t = t
         else:
-            is_open = F.extended_fingers(lm) >= c.open_fingers
-            events += self._update_swipe(raw_x, raw_y, t, is_open)
-            events += self._update_hold(raw_x, raw_y, t, is_open)
+            fingers = F.extended_fingers(lm)
+            events += self._update_swipe(raw_x, raw_y, t, fingers >= c.swipe_open_fingers)
+            events += self._update_hold(raw_x, raw_y, t, fingers >= c.open_fingers)
 
         if t - self._last_pointer_t >= 1.0 / c.pointer_hz:
             events.append(GestureEvent("pointer", {**self._xy(), "visible": True}))
@@ -142,9 +144,14 @@ class GestureRecognizer:
 
     def _update_swipe(self, x: float, y: float, t: float, is_open: bool) -> list[GestureEvent]:
         c = self.cfg
-        if not is_open:
-            self._history.clear()
-            return []
+        if is_open:
+            self._not_open_frames = 0
+        else:
+            # A blurred frame or two mid-sweep shouldn't cancel the swipe; a closed hand should.
+            self._not_open_frames += 1
+            if self._not_open_frames > c.swipe_grace_frames or not self._history:
+                self._history.clear()
+                return []
         self._history.append((t, x, y))
         while self._history and t - self._history[0][0] > c.swipe_window_s:
             self._history.popleft()
@@ -193,6 +200,7 @@ class GestureRecognizer:
         self._pinch_frames = 0
         self._release_frames = 0
         self._history: deque[tuple[float, float, float]] = deque()
+        self._not_open_frames = 0
         self._hold_anchor: tuple[float, float, float] | None = None
         self._hold_fired = False
         self._last_pointer_t = -1e9

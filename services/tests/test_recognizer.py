@@ -76,6 +76,21 @@ def test_swipe_left():
     assert next(e for e in events if e.type == "swipe").data["direction"] == "left"
 
 
+def test_short_swipe_counts():
+    rec = GestureRecognizer()
+    # 0.4 -> 0.6 of the image in ~0.3 s: a short, relaxed flick
+    types, _, _ = run(rec, [make_hand(0.4 + i * 0.022, 0.5) for i in range(10)])
+    assert types == ["swipe"]
+
+
+def test_motion_blur_mid_swipe_does_not_cancel_it():
+    rec = GestureRecognizer()
+    # Two frames in the middle look like a curled hand (blur), the rest are open.
+    frames = [make_hand(0.3 + i * 0.05, 0.5, open_hand=i not in (3, 4)) for i in range(9)]
+    types, _, _ = run(rec, frames)
+    assert types == ["swipe"]
+
+
 def test_slow_movement_is_not_a_swipe():
     rec = GestureRecognizer()
     # same distance over 2 seconds

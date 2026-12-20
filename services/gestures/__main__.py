@@ -51,6 +51,7 @@ def main() -> None:
     stats_every = cfg.get("stats_every_s", 5.0)
     frames, wall0, cpu0 = 0, time.monotonic(), time.process_time()
     last_label, label_until = "", 0.0
+    cursor: tuple[float, float] | None = None  # last pointer position sent (0..1 screen coords)
     log.info("Gesture service running%s. Ctrl+C to quit.", " with preview" if args.preview else "")
     try:
         while True:
@@ -63,7 +64,10 @@ def main() -> None:
             events = recognizer.update(obs, now)
             for event in events:
                 bus.send(event.to_message())
-                if event.type not in ("pointer", "pinch_move"):
+                if event.type in ("pointer", "pinch_move"):
+                    visible = event.data.get("visible", True)
+                    cursor = (event.data["x"], event.data["y"]) if visible else None
+                else:
                     log.info("%s %s", event.type, event.data)
                     last_label, label_until = event.type, now + 1.0
 
@@ -73,7 +77,7 @@ def main() -> None:
                 log.info("%.1f FPS, CPU %.0f%% (100%% = one full core)", frames / (now - wall0), cpu)
                 frames, wall0, cpu0 = 0, now, time.process_time()
 
-            if args.preview and _show_preview(frame, obs, recognizer,
+            if args.preview and _show_preview(frame, obs, recognizer, cursor,
                                               last_label if now < label_until else ""):
                 break
     except KeyboardInterrupt:
@@ -84,14 +88,16 @@ def main() -> None:
         bus.close()
 
 
-def _show_preview(frame, obs: HandObservation | None, recognizer: GestureRecognizer, label: str) -> bool:
-    """Draw the hand and the current gesture. Returns True when the user presses q."""
+def _show_preview(frame, obs: HandObservation | None, recognizer: GestureRecognizer,
+                  cursor: tuple[float, float] | None, label: str) -> bool:
+    """Draw the hand, the cursor and the current gesture. Returns True when the user presses q."""
     import cv2
 
     h, w = frame.shape[:2]
     c = recognizer.cfg
-    cv2.rectangle(frame, (int(c.active_left * w), int(c.active_top * h)),
-                  (int(c.active_right * w), int(c.active_bottom * h)), (80, 80, 80), 1)
+    left, top = int(c.active_left * w), int(c.active_top * h)
+    right, bottom = int(c.active_right * w), int(c.active_bottom * h)
+    cv2.rectangle(frame, (left, top), (right, bottom), (80, 80, 80), 1)
     if obs is not None:
         pts = [(int(x * w), int(y * h)) for x, y, *_ in obs.landmarks]
         color = (0, 200, 255) if recognizer.pinching else (0, 255, 0)
@@ -99,6 +105,15 @@ def _show_preview(frame, obs: HandObservation | None, recognizer: GestureRecogni
             cv2.line(frame, pts[a], pts[b], color, 2)
         for pt in pts:
             cv2.circle(frame, pt, 3, (255, 255, 255), -1)
+    if cursor is not None:
+        # The cursor as the mirror would place it, drawn inside the grey box (= the screen).
+        cx = int(left + cursor[0] * (right - left))
+        cy = int(top + cursor[1] * (bottom - top))
+        fill = (0, 200, 255) if recognizer.pinching else (255, 0, 255)
+        cv2.circle(frame, (cx, cy), 12, fill, -1)
+        cv2.circle(frame, (cx, cy), 12, (255, 255, 255), 2)
+        cv2.putText(frame, f"cursor {cursor[0]:.2f}, {cursor[1]:.2f}", (10, h - 12),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
     if label:
         cv2.putText(frame, label, (10, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 255, 255), 3)
     cv2.imshow("gestures (q to quit)", frame)

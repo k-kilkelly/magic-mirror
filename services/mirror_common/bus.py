@@ -50,8 +50,12 @@ class MirrorBus:
         self._lock = threading.Lock()          # guards _ws and sending
         self._pending: dict[str, tuple[threading.Event, dict]] = {}
         self._handlers: list[Handler] = []
-        self._last_attempt = 0.0
         self._warned = False
+        # Connecting happens on its own thread: a failed connect can take a second or
+        # more (especially on Windows), and send() is called from the camera/audio loops.
+        self._closed = threading.Event()
+        threading.Thread(target=self._connect_loop, daemon=True,
+                         name=f"{client_name}-bus-connect").start()
 
     # ------------------------------------------------------------------ public
 
@@ -64,8 +68,8 @@ class MirrorBus:
         return self._ws is not None
 
     def send(self, message: dict[str, Any]) -> bool:
-        """Fire-and-forget. Returns False if the mirror isn't connected."""
-        ws = self._ensure_connected()
+        """Fire-and-forget. Returns False if the mirror isn't connected. Never blocks on connecting."""
+        ws = self._ws
         if ws is None:
             return False
         try:
@@ -96,33 +100,37 @@ class MirrorBus:
             self._pending.pop(msg_id, None)
 
     def close(self) -> None:
+        self._closed.set()
         self._drop()
 
     # ---------------------------------------------------------------- internal
 
-    def _ensure_connected(self) -> ClientConnection | None:
-        if self._ws is not None:
-            return self._ws
-        now = time.monotonic()
-        if now - self._last_attempt < self.reconnect_s:
-            return None  # don't hammer the socket every frame while it's down
-        self._last_attempt = now
+    def _connect_loop(self) -> None:
+        """Background thread: (re)connect whenever there's no connection."""
+        while not self._closed.is_set():
+            if self._ws is None:
+                self._try_connect()
+            self._closed.wait(self.reconnect_s)
+
+    def _try_connect(self) -> None:
         try:
-            ws = connect(self.url, open_timeout=1.0)
+            ws = connect(self.url, open_timeout=3.0)
             ws.send(json.dumps({"type": "hello", "client": self.client_name}))
         except (WebSocketException, OSError) as exc:
             if not self._warned:
                 log.warning("Mirror not reachable at %s (%s). Messages will be dropped "
                             "until it is; retrying every %.0fs.", self.url, exc, self.reconnect_s)
                 self._warned = True
-            return None
+            return
+        if self._closed.is_set():  # close() was called while we were connecting
+            ws.close()
+            return
         log.info("Connected to mirror at %s", self.url)
         self._warned = False
         with self._lock:
             self._ws = ws
         threading.Thread(target=self._reader, args=(ws,), daemon=True,
                          name=f"{self.client_name}-bus-reader").start()
-        return ws
 
     def _reader(self, ws: ClientConnection) -> None:
         try:
