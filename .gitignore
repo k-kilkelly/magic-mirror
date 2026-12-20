@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+*.egg-info/
+
+# Downloaded models (re-downloadable, too big for git)
+services/gestures/models/
+services/voices/
+*.onnx
+*.onnx.json
+*.task
+
+# Node
+node_modules/
+
+# Secrets
+.env
+*.env

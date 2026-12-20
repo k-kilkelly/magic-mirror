@@ -1,0 +1,14 @@
+# Gesture service as a user service. Install the same way as mirror-voice.service.
+# Logs: journalctl --user -u mirror-gestures -f
+
+[Unit]
+Description=Smart mirror gesture control
+
+[Service]
+WorkingDirectory=%h/magic-mirror/services
+ExecStart=%h/magic-mirror/services/.venv/bin/python -m gestures
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

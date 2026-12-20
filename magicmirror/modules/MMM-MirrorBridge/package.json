@@ -1,0 +1,10 @@
+{
+  "name": "mmm-mirrorbridge",
+  "version": "0.1.0",
+  "description": "Connects the voice assistant and gesture services to MagicMirror²",
+  "main": "MMM-MirrorBridge.js",
+  "license": "MIT",
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

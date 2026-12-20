@@ -1,0 +1,51 @@
+# MMM-MirrorBridge
+
+Connects the Python voice and gesture services to MagicMirror². It draws the voice
+indicator, captions, hand cursor, volume bar and timers. It also handles pages,
+dragging widgets and the system volume.
+
+## Install
+```bash
+cd ~/MagicMirror/modules
+ln -s ~/magic-mirror/magicmirror/modules/MMM-MirrorBridge .   # or copy the folder
+cd MMM-MirrorBridge && npm install
+```
+Add it to `config/config.js` with `position: "fullscreen_above"`. See
+[config.example.js](../../config/config.example.js) for the options.
+
+## Options
+| Option | Default | Meaning |
+|---|---|---|
+| `host`, `port` | `127.0.0.1`, `8765` | WebSocket the services connect to (local only) |
+| `pages` | `[]` | Lists of module names; swipe or say "next page" to switch |
+| `swipeLeftIsNext` | `true` | Swipe direction that goes to the next page |
+| `volumeSensitivity` | `1.5` | Volume change for a pinch-drag across the screen height |
+| `showCursor` | `true` | Show the hand cursor |
+| `transcriptSeconds` | `8` | How long captions stay up |
+| `volumeCommand` | `pactl set-sink-volume ...` | Command that sets volume; `{level}` is replaced. `[]` disables it |
+| `getVolumeCommand` | `pactl get-sink-volume ...` | Reads the starting volume |
+
+## Message protocol
+JSON over WebSocket. A message with an `id` gets a reply:
+`{"type": "reply", "id": "...", "ok": true, "data": ...}` (or `"ok": false, "error": "..."`).
+
+| Type | Fields | From | Effect |
+|---|---|---|---|
+| `hello` | `client` | any | logged |
+| `voice.state` | `state`: idle / listening / thinking / speaking | voice | indicator ring |
+| `voice.transcript` | `role`, `text` | voice | caption |
+| `modules.list` | | voice | reply: `[{name, header, visible, page}]` |
+| `widget.show` / `widget.hide` | `name` | voice | show/hide a module |
+| `page.next` / `page.prev` / `page.set` | `index` (set only) | voice | switch page |
+| `volume.get` / `volume.set` / `volume.change` | `level` / `delta` | voice | reply: `{level}` |
+| `timer.start` | `seconds`, `label` | voice | countdown on screen |
+| `gesture.pointer` | `x`, `y` (0..1), `visible` | gestures | cursor |
+| `gesture.pinch_start` / `pinch_move` / `pinch_end` | `x`, `y` | gestures | drag a widget, or volume in empty space |
+| `gesture.swipe` | `direction`: left / right | gestures | change page |
+| `gesture.palm_hold` | `x`, `y` | gestures | wake + click under the hand |
+
+It also sends MagicMirror notifications other modules can use: `VOICE_STATE`,
+`GESTURE` and `MIRROR_WAKE`.
+
+Dragged widget positions are saved in the browser's localStorage, keyed by module
+id. Clear them in the dev console with `localStorage.removeItem("MMM-MirrorBridge.offsets")`.

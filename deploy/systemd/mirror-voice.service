@@ -1,0 +1,23 @@
+# Voice assistant as a *user* service (audio lives in the user's PipeWire session).
+# Install:
+#   mkdir -p ~/.config/systemd/user ~/.config/magic-mirror
+#   cp deploy/systemd/mirror-*.service ~/.config/systemd/user/
+#   echo 'ANTHROPIC_API_KEY=sk-ant-...' > ~/.config/magic-mirror/voice.env && chmod 600 ~/.config/magic-mirror/voice.env
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now mirror-voice
+#   sudo loginctl enable-linger $USER     # start at boot without logging in
+# Logs: journalctl --user -u mirror-voice -f
+
+[Unit]
+Description=Smart mirror voice assistant
+After=network-online.target pipewire.service
+
+[Service]
+WorkingDirectory=%h/magic-mirror/services
+EnvironmentFile=-%h/.config/magic-mirror/voice.env
+ExecStart=%h/magic-mirror/services/.venv/bin/python -m voice
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,148 @@
+/* Overlays sit above all modules. Everything is white on black so it reads
+   through two-way mirror glass; black pixels show as mirror. */
+
+.bridge-root {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1000;
+}
+
+/* ---- voice indicator: a ring at the bottom center ---- */
+.bridge-voice {
+  position: fixed;
+  left: 50%;
+  bottom: 60px;
+  width: 70px;
+  height: 70px;
+  margin-left: -35px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.9);
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 0.3s, transform 0.3s, border-color 0.3s;
+}
+.bridge-voice.state-listening {
+  opacity: 1;
+  transform: scale(1);
+  box-shadow: 0 0 25px rgba(255, 255, 255, 0.8);
+  animation: bridge-pulse 1.2s ease-in-out infinite;
+}
+.bridge-voice.state-thinking {
+  opacity: 1;
+  transform: scale(0.85);
+  border-color: rgba(255, 255, 255, 0.4);
+  border-top-color: #fff;
+  animation: bridge-spin 0.9s linear infinite;
+}
+.bridge-voice.state-speaking {
+  opacity: 1;
+  transform: scale(1);
+  animation: bridge-pulse 0.5s ease-in-out infinite;
+}
+@keyframes bridge-pulse {
+  50% { box-shadow: 0 0 45px rgba(255, 255, 255, 1); }
+}
+@keyframes bridge-spin {
+  to { transform: scale(0.85) rotate(360deg); }
+}
+
+/* ---- captions ---- */
+.bridge-caption {
+  position: fixed;
+  left: 10%;
+  right: 10%;
+  bottom: 150px;
+  text-align: center;
+  font-size: 28px;
+  line-height: 1.35;
+  color: #fff;
+  opacity: 0;
+  transition: opacity 0.5s;
+}
+.bridge-caption.visible { opacity: 1; }
+.bridge-caption.role-user { color: #aaa; font-style: italic; }
+
+/* ---- hand cursor ---- */
+.bridge-cursor {
+  position: fixed;
+  left: -18px;
+  top: -18px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  opacity: 0;
+  transition: opacity 0.25s, width 0.15s, height 0.15s, left 0.15s, top 0.15s;
+}
+.bridge-cursor.visible { opacity: 0.85; }
+.bridge-cursor.pinching {
+  left: -10px;
+  top: -10px;
+  width: 20px;
+  height: 20px;
+  background: #fff;
+}
+
+.module.bridge-dragging {
+  outline: 2px dashed rgba(255, 255, 255, 0.7);
+  outline-offset: 8px;
+}
+
+/* ---- palm-hold ripple ---- */
+.bridge-ripple {
+  position: fixed;
+  width: 20px;
+  height: 20px;
+  margin: -10px 0 0 -10px;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  animation: bridge-ripple 0.8s ease-out forwards;
+}
+@keyframes bridge-ripple {
+  to { transform: scale(8); opacity: 0; }
+}
+
+/* ---- volume bar (right edge) ---- */
+.bridge-volume {
+  position: fixed;
+  right: 40px;
+  top: 50%;
+  width: 14px;
+  height: 300px;
+  margin-top: -150px;
+  border: 2px solid #fff;
+  border-radius: 9px;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+.bridge-volume.visible { opacity: 1; }
+.bridge-volume-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: #fff;
+  border-radius: 6px;
+}
+.bridge-volume-label {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-top: 10px;
+  font-size: 22px;
+}
+
+/* ---- timers (bottom left) ---- */
+.bridge-timers {
+  position: fixed;
+  left: 40px;
+  bottom: 60px;
+  font-size: 30px;
+  color: #fff;
+}
+.bridge-timer.done { animation: bridge-blink 1s step-start infinite; }
+@keyframes bridge-blink {
+  50% { opacity: 0.2; }
+}

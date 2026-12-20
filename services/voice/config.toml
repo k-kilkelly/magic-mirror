@@ -1,0 +1,50 @@
+# Voice assistant settings. Edit freely; unknown keys are rejected so typos show up.
+
+log_level = "INFO"
+mirror_url = "ws://127.0.0.1:8765"   # the MMM-MirrorBridge WebSocket
+
+[claude]
+model = "claude-opus-5-5"
+effort = "low"                 # low = fastest replies. "medium"/"high" think harder but are slower.
+max_tokens = 4096
+max_tool_rounds = 6
+conversation_timeout_s = 120   # forget the conversation after this much quiet
+web_search = true              # let Claude search the web for news, scores, etc.
+fallbacks = true               # if a request is declined, retry on a fallback model, server-side
+owner = "Keegan"
+location = "your city"         # used for small talk; weather uses [location] below
+
+[location]
+# Needed by the weather tool. Find yours at https://www.latlong.net/
+latitude = 0.0
+longitude = 0.0
+temperature_unit = "fahrenheit"   # or "celsius"
+wind_speed_unit = "mph"           # or "kmh"
+
+[wakeword]
+model = "hey_jarvis"   # built-in: hey_jarvis, alexa, hey_mycroft. Or a path to a custom .onnx
+threshold = 0.5        # raise if it triggers by accident, lower if it misses you
+
+[stt]
+model = "base.en"      # tiny.en (fastest) / base.en / small.en (most accurate)
+compute_type = "int8"
+
+[tts]
+backend = "piper"      # "piper" or "print"
+voice_model = "voices/en_US-lessac-medium.onnx"   # relative to the services/ folder
+
+[audio]
+# Leave out to use the system default. Run `python -m voice --list-devices` to find numbers.
+# input_device = 1
+# output_device = 3
+
+[endpointer]
+min_rms = 300.0          # raise if background noise is mistaken for speech
+speech_ratio = 3.0
+silence_ms = 900         # how long a pause ends your sentence
+no_speech_timeout_s = 5.0
+max_utterance_s = 15.0
+
+[loop]
+followup_s = 4.0         # seconds to listen for a follow-up without the wake word (0 = off)
+show_transcript = true   # show what you said and the reply on the mirror

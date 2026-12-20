@@ -1,0 +1,109 @@
+"""Start the gesture service.
+
+    python -m gestures              # run headless (as on the mirror)
+    python -m gestures --preview    # show the camera with landmarks and gesture labels
+
+The loop: camera frame -> MediaPipe hand landmarks -> recognizer -> events -> mirror.
+Every few seconds it logs FPS and this process's CPU use, so you can tune
+resolution on the Pi 5.
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import time
+from pathlib import Path
+
+from mirror_common.bus import MirrorBus
+from mirror_common.config import build_dataclass, load_toml, setup_logging
+
+from .camera import open_camera
+from .recognizer import GestureRecognizer, HandObservation, RecognizerConfig
+from .tracker import HandTracker
+
+log = logging.getLogger("gestures")
+DEFAULT_CONFIG = Path(__file__).with_name("config.toml")
+
+# Pairs of landmark indices to draw the hand skeleton in preview mode.
+_BONES = [(0, 1), (1, 2), (2, 3), (3, 4), (0, 5), (5, 6), (6, 7), (7, 8), (5, 9), (9, 10),
+          (10, 11), (11, 12), (9, 13), (13, 14), (14, 15), (15, 16), (13, 17), (0, 17),
+          (17, 18), (18, 19), (19, 20)]
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description="Smart mirror gesture service")
+    p.add_argument("--preview", action="store_true", help="show a debug window (needs a desktop)")
+    p.add_argument("--config", default=str(DEFAULT_CONFIG))
+    args = p.parse_args()
+
+    cfg = load_toml(args.config)
+    setup_logging(cfg.get("log_level", "INFO"))
+    cam_cfg = cfg.get("camera", {})
+    rec_cfg = build_dataclass(RecognizerConfig, cfg.get("recognizer"))
+
+    camera = open_camera(cam_cfg.get("source", "webcam"), cam_cfg.get("index", 0),
+                         cam_cfg.get("width", 640), cam_cfg.get("height", 480), cam_cfg.get("fps", 30))
+    tracker = HandTracker(min_confidence=rec_cfg.min_score)
+    recognizer = GestureRecognizer(rec_cfg)
+    bus = MirrorBus(cfg.get("mirror_url", "ws://127.0.0.1:8765"), client_name="gestures")
+
+    stats_every = cfg.get("stats_every_s", 5.0)
+    frames, wall0, cpu0 = 0, time.monotonic(), time.process_time()
+    last_label, label_until = "", 0.0
+    log.info("Gesture service running%s. Ctrl+C to quit.", " with preview" if args.preview else "")
+    try:
+        while True:
+            frame = camera.read()
+            if frame is None:
+                time.sleep(0.05)
+                continue
+            now = time.monotonic()
+            obs = tracker.process(frame, int(now * 1000))
+            events = recognizer.update(obs, now)
+            for event in events:
+                bus.send(event.to_message())
+                if event.type not in ("pointer", "pinch_move"):
+                    log.info("%s %s", event.type, event.data)
+                    last_label, label_until = event.type, now + 1.0
+
+            frames += 1
+            if now - wall0 >= stats_every:
+                cpu = (time.process_time() - cpu0) / (now - wall0) * 100
+                log.info("%.1f FPS, CPU %.0f%% (100%% = one full core)", frames / (now - wall0), cpu)
+                frames, wall0, cpu0 = 0, now, time.process_time()
+
+            if args.preview and _show_preview(frame, obs, recognizer,
+                                              last_label if now < label_until else ""):
+                break
+    except KeyboardInterrupt:
+        pass
+    finally:
+        camera.close()
+        tracker.close()
+        bus.close()
+
+
+def _show_preview(frame, obs: HandObservation | None, recognizer: GestureRecognizer, label: str) -> bool:
+    """Draw the hand and the current gesture. Returns True when the user presses q."""
+    import cv2
+
+    h, w = frame.shape[:2]
+    c = recognizer.cfg
+    cv2.rectangle(frame, (int(c.active_left * w), int(c.active_top * h)),
+                  (int(c.active_right * w), int(c.active_bottom * h)), (80, 80, 80), 1)
+    if obs is not None:
+        pts = [(int(x * w), int(y * h)) for x, y, *_ in obs.landmarks]
+        color = (0, 200, 255) if recognizer.pinching else (0, 255, 0)
+        for a, b in _BONES:
+            cv2.line(frame, pts[a], pts[b], color, 2)
+        for pt in pts:
+            cv2.circle(frame, pt, 3, (255, 255, 255), -1)
+    if label:
+        cv2.putText(frame, label, (10, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 255, 255), 3)
+    cv2.imshow("gestures (q to quit)", frame)
+    return (cv2.waitKey(1) & 0xFF) == ord("q")
+
+
+if __name__ == "__main__":
+    main()
