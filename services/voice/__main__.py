@@ -123,6 +123,14 @@ def _run_gemini(args, cfg: dict) -> None:
     needs_audio_out = not args.text or args.speak
     player = (AudioPlayer(audio_cfg.get("output_device"), settings.playback_buffer_s)
               if needs_audio_out else None)
+    # Piper runs on the device, so it can still speak when Gemini is unreachable or out of quota.
+    fallback_tts = None
+    voice_model = cfg.get("tts", {}).get("voice_model", "voices/en_US-lessac-medium.onnx")
+    if needs_audio_out and Path(voice_model).exists():
+        fallback_tts = PiperTTS(voice_model, audio_cfg.get("output_device"))
+    elif needs_audio_out:
+        log.info("No Piper voice at %s: Gemini errors will be printed, not spoken.", voice_model)
+
     mic = wakeword = None
     if not args.text:
         from .audio import Microphone
@@ -139,7 +147,7 @@ def _run_gemini(args, cfg: dict) -> None:
         mic=mic, wakeword=wakeword, player=player,
         show_transcript=cfg.get("loop", {}).get("show_transcript", True),
         wake_sound=cfg.get("loop", {}).get("wake_sound", True),
-        output_device=audio_cfg.get("output_device"))
+        output_device=audio_cfg.get("output_device"), fallback_tts=fallback_tts)
     holder["assistant"] = assistant
     log.info("Voice backend: Gemini Live (%s)", assistant.s.model)
 

@@ -194,9 +194,12 @@ class GeminiLiveAssistant:
     def __init__(self, *, bus: MirrorBus, tools: MirrorTools, settings: GeminiSettings,
                  owner: str, location: str, mic=None, wakeword=None, player: AudioPlayer | None = None,
                  show_transcript: bool = True, wake_sound: bool = True,
-                 output_device: int | str | None = None, client: Any | None = None) -> None:
+                 output_device: int | str | None = None, fallback_tts=None,
+                 client: Any | None = None) -> None:
         self.wake_sound = wake_sound
         self.output_device = output_device
+        # Speaks on the device (Piper) when Gemini can't: "I've hit my usage limit", etc.
+        self.fallback_tts = fallback_tts
         self.bus = bus
         self.tools = tools
         self.s = settings
@@ -336,13 +339,30 @@ class GeminiLiveAssistant:
                         raise t.exception()
         except Exception as exc:
             log.error("Gemini Live session failed: %s", _describe(exc))
+            failure: Exception | None = exc
+        else:
+            failure = None
         finally:
             for t in tasks:
                 t.cancel()
             stop.set()
             await asyncio.gather(mic_task, *tasks, return_exceptions=True)
             self.player.clear()
-            self._state("idle")
+        if failure is not None:
+            await asyncio.to_thread(self._say_error, failure)
+        self._state("idle")
+
+    def _say_error(self, exc: BaseException) -> None:
+        """Tell the user out loud that Gemini failed, so it isn't just silence."""
+        message = spoken_error(exc)
+        self._state("speaking")
+        self._transcript("assistant", message)
+        from .audio import error_tone, play_chime
+        play_chime(self.output_device, error_tone(), wait=True)
+        if self.fallback_tts is not None:
+            self.fallback_tts.say(message)
+        else:
+            print(f"\n  MIRROR: {message}\n", flush=True)
 
     async def _text_loop(self, speak: bool) -> None:
         print("Type a question for the mirror (Ctrl+C to quit).")
@@ -465,7 +485,9 @@ class GeminiLiveAssistant:
                     await asyncio.sleep(0.1)
                 recv.cancel()
         except Exception as exc:
-            log.error("Couldn't speak the announcement: %s", _describe(exc))
+            log.error("Couldn't speak the announcement with Gemini: %s", _describe(exc))
+            if self.fallback_tts is not None:   # still say "your timer is done", in Piper's voice
+                await asyncio.to_thread(self.fallback_tts.say, text)
         finally:
             self._turn_done = None
             self._state("idle")
@@ -496,6 +518,18 @@ async def _quiet_exit(cm) -> None:
         await cm.__aexit__(None, None, None)
     except Exception:
         pass
+
+
+def spoken_error(exc: BaseException) -> str:
+    """A short sentence for the speaker explaining why Gemini didn't answer."""
+    text = str(exc).lower()
+    if "quota" in text or "resource_exhausted" in text or "429" in text or "rate limit" in text:
+        return "I've hit my Gemini usage limit for now. Try again in a little while."
+    if "api key" in text or "401" in text or "403" in text or "permission_denied" in text:
+        return "My Gemini API key isn't working. Check the key on the computer."
+    if isinstance(exc, (OSError, TimeoutError)) or "getaddrinfo" in text or "timed out" in text:
+        return "I can't reach the internet right now."
+    return "Sorry, I can't reach Gemini right now."
 
 
 def _describe(exc: BaseException) -> str:

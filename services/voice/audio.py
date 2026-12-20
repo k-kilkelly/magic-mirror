@@ -57,24 +57,35 @@ def play_wav(path: str, device: int | str | None = None) -> None:
     sd.wait()
 
 
-def chime(rate: int = 24000, volume: float = 0.25) -> np.ndarray:
-    """A short rising two-note chime (int16), played when the wake word is heard."""
+def _tones(notes: list[tuple[float, float]], rate: int, volume: float) -> np.ndarray:
     def note(freq: float, seconds: float) -> np.ndarray:
         t = np.arange(int(rate * seconds)) / rate
         fade = np.minimum(1.0, np.minimum(t, t[::-1]) / 0.01)   # 10 ms fade in/out: no clicks
         return np.sin(2 * np.pi * freq * t) * fade
-    wave_ = np.concatenate([note(880.0, 0.09), note(1320.0, 0.12)])
-    return (wave_ * volume * 32767).astype(np.int16)
+    return (np.concatenate([note(f, s) for f, s in notes]) * volume * 32767).astype(np.int16)
 
 
-def play_chime(device: int | str | None = None) -> None:
-    """Start the wake chime and return at once (the mic keeps recording meanwhile)."""
+def chime(rate: int = 24000, volume: float = 0.25) -> np.ndarray:
+    """A short rising two-note chime (int16), played when the wake word is heard."""
+    return _tones([(880.0, 0.09), (1320.0, 0.12)], rate, volume)
+
+
+def error_tone(rate: int = 24000, volume: float = 0.25) -> np.ndarray:
+    """A falling two-note tone (int16), played before saying something went wrong."""
+    return _tones([(660.0, 0.12), (440.0, 0.18)], rate, volume)
+
+
+def play_chime(device: int | str | None = None, sound: np.ndarray | None = None,
+               wait: bool = False) -> None:
+    """Play the wake chime (or `sound`). Returns at once unless `wait`."""
     import sounddevice as sd
 
     try:
-        sd.play(chime(), 24000, device=device)
+        sd.play(chime() if sound is None else sound, 24000, device=device)
+        if wait:
+            sd.wait()
     except Exception as exc:  # a sound problem must never stop the assistant
-        log.warning("Couldn't play the wake chime: %s", exc)
+        log.warning("Couldn't play a sound: %s", exc)
 
 
 def list_devices() -> str:

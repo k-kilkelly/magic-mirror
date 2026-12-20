@@ -128,6 +128,51 @@ def test_wake_chime_is_short_and_not_clipped():
     assert c.max() < 32767 * 0.3                # quiet-ish
 
 
+def test_spoken_error_messages():
+    from voice.live import spoken_error
+    quota = Exception("1011 None. You exceeded your current quota, please check your plan")
+    assert "usage limit" in spoken_error(quota)
+    assert "API key" in spoken_error(Exception("403 PERMISSION_DENIED"))
+    assert "internet" in spoken_error(OSError("getaddrinfo failed"))
+    assert "can't reach Gemini" in spoken_error(Exception("something odd"))
+
+
+def test_failed_session_is_announced_not_silent(monkeypatch):
+    import time as _time
+
+    import numpy as np
+
+    import voice.audio
+
+    class FailingLive:
+        def connect(self, **kwargs):
+            raise RuntimeError("1011 None. You exceeded your current quota")
+
+    class FakeMic:
+        def read(self):
+            _time.sleep(0.01)
+            return np.zeros(1280, np.int16)
+
+    class FakeTTS:
+        def __init__(self):
+            self.said = []
+
+        def say(self, text):
+            self.said.append(text)
+
+    sounds = []
+    monkeypatch.setattr(voice.audio, "play_chime", lambda *a, **k: sounds.append(k.get("wait", False)))
+    bus, tts = FakeBus(), FakeTTS()
+    tools = MirrorTools(bus, ToolSettings(), announce=lambda text: None)
+    a = GeminiLiveAssistant(bus=bus, tools=tools, settings=GeminiSettings(), owner="K", location="here",
+                            mic=FakeMic(), player=FakePlayer(), fallback_tts=tts,
+                            client=NS(aio=NS(live=FailingLive())))
+    asyncio.run(a._conversation())
+    assert sounds == [False, True]                  # wake chime, then the error tone
+    assert tts.said == ["I've hit my Gemini usage limit for now. Try again in a little while."]
+    assert bus.sent[-1] == {"type": "voice.state", "state": "idle"}
+
+
 def test_interruption_stops_playback():
     player = FakePlayer()
     a = make_assistant(player=player)
