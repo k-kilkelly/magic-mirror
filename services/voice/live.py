@@ -193,7 +193,10 @@ class AudioPlayer:
 class GeminiLiveAssistant:
     def __init__(self, *, bus: MirrorBus, tools: MirrorTools, settings: GeminiSettings,
                  owner: str, location: str, mic=None, wakeword=None, player: AudioPlayer | None = None,
-                 show_transcript: bool = True, client: Any | None = None) -> None:
+                 show_transcript: bool = True, wake_sound: bool = True,
+                 output_device: int | str | None = None, client: Any | None = None) -> None:
+        self.wake_sound = wake_sound
+        self.output_device = output_device
         self.bus = bus
         self.tools = tools
         self.s = settings
@@ -313,6 +316,11 @@ class GeminiLiveAssistant:
                     return
 
         mic_task = asyncio.create_task(pump_mic())
+        if self.wake_sound:
+            # Its own short sound stream, so it doesn't count as "mirror speaking" and the
+            # mic isn't muted: you can say "hey Jarvis, what's the weather" in one breath.
+            from .audio import play_chime
+            play_chime(self.output_device)
         self._state("listening")
         start = self._last_activity = time.monotonic()
         tasks: list[asyncio.Task] = []

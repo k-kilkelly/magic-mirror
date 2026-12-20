@@ -66,3 +66,4 @@ max_utterance_s = 15.0
 [loop]
 followup_s = 4.0         # seconds to listen for a follow-up without the wake word (0 = off)
 show_transcript = true   # show what you said and the reply on the mirror
+wake_sound = true        # short chime when the wake word is heard (or Enter is pressed)

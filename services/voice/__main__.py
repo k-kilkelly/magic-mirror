@@ -86,7 +86,8 @@ def main() -> None:
 
     assistant = VoiceAssistant(
         bus=bus, brain=brain, tts=tts,
-        settings=build_dataclass(LoopSettings, cfg.get("loop")),
+        settings=build_dataclass(LoopSettings, {**cfg.get("loop", {}),
+                                                "output_device": audio_cfg.get("output_device")}),
         endpointer_cfg=build_dataclass(EndpointerConfig, cfg.get("endpointer")),
         mic=mic, wakeword=wakeword, transcriber=transcriber)
     holder["assistant"] = assistant
@@ -136,7 +137,9 @@ def _run_gemini(args, cfg: dict) -> None:
         owner=claude_cfg.get("owner", "the owner"),
         location=claude_cfg.get("location", "an unspecified location"),
         mic=mic, wakeword=wakeword, player=player,
-        show_transcript=cfg.get("loop", {}).get("show_transcript", True))
+        show_transcript=cfg.get("loop", {}).get("show_transcript", True),
+        wake_sound=cfg.get("loop", {}).get("wake_sound", True),
+        output_device=audio_cfg.get("output_device"))
     holder["assistant"] = assistant
     log.info("Voice backend: Gemini Live (%s)", assistant.s.model)
 

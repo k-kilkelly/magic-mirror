@@ -120,6 +120,14 @@ def test_tool_error_goes_back_to_gemini():
     assert "not connected" in resp.response["error"]
 
 
+def test_wake_chime_is_short_and_not_clipped():
+    from voice.audio import chime
+    c = chime()
+    assert 0.15 < len(c) / 24000 < 0.3          # long enough to notice, short enough not to talk over you
+    assert abs(int(c[0])) < 500 and abs(int(c[-1])) < 500   # faded: no click at either end
+    assert c.max() < 32767 * 0.3                # quiet-ish
+
+
 def test_interruption_stops_playback():
     player = FakePlayer()
     a = make_assistant(player=player)

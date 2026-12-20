@@ -35,6 +35,8 @@ log = logging.getLogger(__name__)
 class LoopSettings:
     followup_s: float = 4.0     # 0 disables follow-ups
     show_transcript: bool = True
+    wake_sound: bool = True     # chime when the wake word is heard (or Enter is pressed)
+    output_device: int | str | None = None   # filled in from [audio], not set in [loop]
 
 
 class VoiceAssistant:
@@ -93,6 +95,9 @@ class VoiceAssistant:
     def converse(self) -> None:
         """One exchange, plus follow-ups while the user keeps talking."""
         no_speech_timeout = None  # first turn: use the configured default
+        if self.s.wake_sound:
+            from .audio import play_chime
+            play_chime(self.s.output_device)
         while True:
             audio = self._record(no_speech_timeout)
             if audio is None:
