@@ -19,8 +19,12 @@ Add it to `config/config.js` with `position: "fullscreen_above"`. See
 | `host`, `port` | `127.0.0.1`, `8765` | WebSocket the services connect to (local only) |
 | `pages` | `[]` | Lists of module names or `classes`; swipe or say "next page" to switch. Dots at the bottom show the current page |
 | `swipeLeftIsNext` | `true` | Swipe direction that goes to the next page |
-| `volumeSensitivity` | `1.5` | Volume change for a pinch-drag across the screen height |
+| `volumeDegrees` | `180` | How far to turn a held pinch to go from 0 to 100 |
+| `turnStart`, `moveStart` | `15`, `0.06` | Degrees, or fraction of the screen, before a held pinch counts as turning or moving |
 | `showCursor` | `true` | Show the hand cursor |
+| `gesturesOnText`, `gesturesOnMs` | `"Gestures on"`, `1000` | Message when gestures unlock, and how long it stays |
+| `multiClickMs` | `1800` | Quick pinches this close together all go to the widget the first one hit |
+| `minScale`, `maxScale` | `0.5`, `3` | Smallest and largest size when resizing with two hands |
 | `transcriptSeconds` | `8` | How long captions stay up |
 | `volumeCommand` | `pactl set-sink-volume ...` | Command that sets volume; `{level}` is replaced. `[]` disables it |
 | `getVolumeCommand` | `pactl get-sink-volume ...` | Reads the starting volume |
@@ -40,13 +44,16 @@ JSON over WebSocket. A message with an `id` gets a reply:
 | `volume.get` / `volume.set` / `volume.change` | `level` / `delta` | voice | reply: `{level}` |
 | `timer.start` | `seconds`, `label` | voice | countdown on screen |
 | `music.command` | `action`: play / pause / toggle / next / previous / now / search, `query`, `kind` (search only) | voice | controls Spotify through MMM-MirrorMusic; reply: what's playing, for now and search |
-| `gesture.pointer` | `x`, `y` (0..1), `visible` | gestures | cursor |
-| `gesture.pinch_start` / `pinch_move` / `pinch_end` | `x`, `y` | gestures | drag a widget, or volume in empty space |
+| `reminders.command` | `action`: list / add / finish, `text` | voice | reads or changes the list in MMM-MirrorReminders |
+| `gesture.lock` | `state`: locked / arming / unlocked, `progress` (0..1) | gestures | countdown bar, then "Gestures on" for a second in place of the greeting |
+| `gesture.pointer` | `x`, `y` (0..1), `visible`, `hand` (0 = in charge, 1 = the other) | gestures | cursor |
+| `gesture.pinch_start` / `pinch_move` / `pinch_end` | `x`, `y`, `angle` (move only: degrees turned, clockwise > 0) | gestures | move: drag a widget; turn: volume |
+| `gesture.resize_start` / `resize_move` / `resize_end` | `x`, `y`, `x2`, `y2`, `spread` (how far apart the hands are) | gestures | resize the widget between the hands |
 | `gesture.swipe` | `direction`: left / right | gestures | change page |
-| `gesture.palm_hold` | `x`, `y` | gestures | wake + click under the hand |
+| `gesture.click` | `x`, `y` | gestures | click what is under the hand (quick pinch) |
 
-It also sends MagicMirror notifications other modules can use: `VOICE_STATE`,
-`GESTURE` and `MIRROR_WAKE`.
+It also sends MagicMirror notifications other modules can use: `VOICE_STATE` and
+`GESTURE`.
 
-Dragged widget positions are saved in the browser's localStorage, keyed by module
+Widget positions and sizes are saved in the browser's localStorage, keyed by module
 id. Clear them in the dev console with `localStorage.removeItem("MMM-MirrorBridge.offsets")`.

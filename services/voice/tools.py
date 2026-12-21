@@ -111,6 +111,12 @@ class MirrorTools:
                   {"query": {"type": "string", "description": "What to search for, e.g. 'Dreams Fleetwood Mac'."},
                    "kind": {"type": "string", "enum": ["any", "track", "artist", "album", "playlist"],
                             "description": "What the user asked for. 'any' if unclear."}}),
+            _tool("list_reminders", "List the user's open reminders."),
+            _tool("add_reminder", "Add a reminder to the list on the mirror. It is a to-do list: "
+                  "it can't alert the user at a time (use set_timer for that).",
+                  {"text": {"type": "string", "description": "Short, e.g. 'Buy milk'."}}),
+            _tool("complete_reminder", "Check off a reminder.",
+                  {"text": {"type": "string", "description": "The reminder, as worded in list_reminders."}}),
         ]
 
     def run(self, name: str, args: dict[str, Any]) -> str:
@@ -130,6 +136,9 @@ class MirrorTools:
             "get_now_playing": lambda: self._music(action="now"),
             "control_music": lambda action: self._music(action=action),
             "play_music": lambda query, kind: self._music(action="search", query=query, kind=kind),
+            "list_reminders": lambda: self._reminders(action="list"),
+            "add_reminder": lambda text: self._reminders(action="add", text=text),
+            "complete_reminder": lambda text: self._reminders(action="finish", text=text),
         }
         fn = dispatch.get(name)
         if fn is None:
@@ -211,6 +220,10 @@ class MirrorTools:
     def _music(self, **command: str) -> Any:
         # Goes mirror -> Spotify -> mirror, sometimes several requests, so wait longer.
         return self.bus.request({"type": "music.command", **command}, timeout=15.0) or "ok"
+
+    def _reminders(self, **command: str) -> Any:
+        result = self.bus.request({"type": "reminders.command", **command})
+        return "ok" if result is None else result    # an empty list is an answer too
 
     def _mirror(self, message: dict) -> Any:
         return self.bus.request(message) or "ok"

@@ -172,3 +172,16 @@ def test_music_tools_send_bridge_commands():
         {"type": "music.command", "action": "pause"},
         {"type": "music.command", "action": "search", "query": "Dreams", "kind": "track"},
     ]
+
+
+def test_reminder_tools_send_bridge_commands():
+    bus = FakeBus()
+    tools = MirrorTools(bus, ToolSettings(), announce=lambda t: None)
+    tools.run("add_reminder", {"text": "Buy milk"})
+    tools.run("complete_reminder", {"text": "Buy milk"})
+    tools.run("list_reminders", {})
+    assert bus.requests == [
+        {"type": "reminders.command", "action": "add", "text": "Buy milk"},
+        {"type": "reminders.command", "action": "finish", "text": "Buy milk"},
+        {"type": "reminders.command", "action": "list"},
+    ]

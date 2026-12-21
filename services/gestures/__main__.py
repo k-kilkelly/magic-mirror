@@ -18,8 +18,10 @@ from pathlib import Path
 from mirror_common.bus import MirrorBus
 from mirror_common.config import build_dataclass, load_toml, setup_logging
 
+from . import features as F
 from .camera import open_camera
-from .recognizer import GestureRecognizer, HandObservation, RecognizerConfig
+from .lock import GestureLock
+from .recognizer import HandObservation, RecognizerConfig
 from .tracker import HandTracker
 
 log = logging.getLogger("gestures")
@@ -44,14 +46,16 @@ def main() -> None:
 
     camera = open_camera(cam_cfg.get("source", "webcam"), cam_cfg.get("index", 0),
                          cam_cfg.get("width", 640), cam_cfg.get("height", 480), cam_cfg.get("fps", 30))
-    tracker = HandTracker(min_confidence=rec_cfg.min_score)
-    recognizer = GestureRecognizer(rec_cfg)
+    max_hands = cfg.get("max_hands", 2)
+    tracker = HandTracker(min_confidence=rec_cfg.min_score, max_hands=max_hands)
+    lock = GestureLock(rec_cfg, aspect=cam_cfg.get("width", 640) / cam_cfg.get("height", 480),
+                       hands_needed=min(max_hands, 2))
     bus = MirrorBus(cfg.get("mirror_url", "ws://127.0.0.1:8765"), client_name="gestures")
 
     stats_every = cfg.get("stats_every_s", 5.0)
     frames, wall0, cpu0 = 0, time.monotonic(), time.process_time()
     last_label, label_until = "", 0.0
-    cursor: tuple[float, float] | None = None  # last pointer position sent (0..1 screen coords)
+    cursors: dict[int, tuple[float, float]] = {}  # last pointer position sent per hand (0..1 screen coords)
     log.info("Gesture service running%s. Ctrl+C to quit.", " with preview" if args.preview else "")
     try:
         while True:
@@ -60,14 +64,16 @@ def main() -> None:
                 time.sleep(0.05)
                 continue
             now = time.monotonic()
-            obs = tracker.process(frame, int(now * 1000))
-            events = recognizer.update(obs, now)
+            hands = tracker.process(frame, int(now * 1000))
+            events = lock.update(hands, now)
             for event in events:
                 bus.send(event.to_message())
-                if event.type in ("pointer", "pinch_move"):
-                    visible = event.data.get("visible", True)
-                    cursor = (event.data["x"], event.data["y"]) if visible else None
-                else:
+                if event.type == "pointer":
+                    if event.data["visible"]:
+                        cursors[event.data["hand"]] = (event.data["x"], event.data["y"])
+                    else:
+                        cursors.pop(event.data["hand"], None)
+                elif event.type not in ("pinch_move", "resize_move", "lock"):
                     log.info("%s %s", event.type, event.data)
                     last_label, label_until = event.type, now + 1.0
 
@@ -77,43 +83,56 @@ def main() -> None:
                 log.info("%.1f FPS, CPU %.0f%% (100%% = one full core)", frames / (now - wall0), cpu)
                 frames, wall0, cpu0 = 0, now, time.process_time()
 
-            if args.preview and _show_preview(frame, obs, recognizer, cursor,
+            if args.preview and _show_preview(frame, hands, lock, cursors,
                                               last_label if now < label_until else ""):
                 break
     except KeyboardInterrupt:
         pass
     finally:
+        for event in lock.lock("service stopping"):
+            bus.send(event.to_message())
         camera.close()
         tracker.close()
         bus.close()
 
 
-def _show_preview(frame, obs: HandObservation | None, recognizer: GestureRecognizer,
-                  cursor: tuple[float, float] | None, label: str) -> bool:
-    """Draw the hand, the cursor and the current gesture. Returns True when the user presses q."""
+def _show_preview(frame, hands: list[HandObservation], lock: GestureLock,
+                  cursors: dict[int, tuple[float, float]], label: str) -> bool:
+    """Draw the hands, their cursors and the current gesture. Returns True when the user presses q."""
     import cv2
 
     h, w = frame.shape[:2]
-    c = recognizer.cfg
+    recognizer, c = lock.recognizer, lock.cfg
     left, top = int(c.active_left * w), int(c.active_top * h)
     right, bottom = int(c.active_right * w), int(c.active_bottom * h)
     cv2.rectangle(frame, (left, top), (right, bottom), (80, 80, 80), 1)
-    if obs is not None:
+    pinching = any(hand.pinching for hand in recognizer.hands)
+    for obs in hands:
         pts = [(int(x * w), int(y * h)) for x, y, *_ in obs.landmarks]
-        color = (0, 200, 255) if recognizer.pinching else (0, 255, 0)
+        color = (0, 200, 255) if F.pinch_ratio(obs.landmarks) < c.pinch_on else (0, 255, 0)
+        if not lock.unlocked:
+            color = (150, 150, 150)
+        if F.is_fist(obs.landmarks, c.fist_curl):
+            color = (0, 0, 255)
         for a, b in _BONES:
             cv2.line(frame, pts[a], pts[b], color, 2)
         for pt in pts:
             cv2.circle(frame, pt, 3, (255, 255, 255), -1)
-    if cursor is not None:
+    if recognizer.resizing and len(cursors) == 2:
+        label = "resizing"
+    for i, cursor in cursors.items():
         # The cursor as the mirror would place it, drawn inside the grey box (= the screen).
         cx = int(left + cursor[0] * (right - left))
         cy = int(top + cursor[1] * (bottom - top))
-        fill = (0, 200, 255) if recognizer.pinching else (255, 0, 255)
+        fill = (0, 200, 255) if pinching else (255, 0, 255)
         cv2.circle(frame, (cx, cy), 12, fill, -1)
         cv2.circle(frame, (cx, cy), 12, (255, 255, 255), 2)
-        cv2.putText(frame, f"cursor {cursor[0]:.2f}, {cursor[1]:.2f}", (10, h - 12),
+        cv2.putText(frame, f"cursor {cursor[0]:.2f}, {cursor[1]:.2f}", (10 + 300 * i, h - 12),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
+    status = {"locked": "LOCKED: show both open palms", "unlocked": "ON (make a fist to stop)",
+              "arming": f"hold... {lock.progress:.0%}"}[lock.state]
+    cv2.putText(frame, status, (10, h - 40), cv2.FONT_HERSHEY_SIMPLEX, 0.6,
+                (0, 255, 0) if lock.unlocked else (0, 200, 255), 2)
     if label:
         cv2.putText(frame, label, (10, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 255, 255), 3)
     cv2.imshow("gestures (q to quit)", frame)

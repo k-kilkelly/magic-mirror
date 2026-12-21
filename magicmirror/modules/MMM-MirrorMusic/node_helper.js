@@ -1,5 +1,5 @@
 /* MMM-MirrorMusic, server half: keeps the Spotify sign-in, asks what's playing every
- * few seconds, and runs commands (from voice, or from a palm hold on the widget).
+ * few seconds, and runs commands (from voice, or from a quick pinch on the widget).
  * Spotify tokens stay here and are never sent to the page.
  */
 const os = require("os");

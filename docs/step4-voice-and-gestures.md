@@ -44,7 +44,7 @@ listening, spins while thinking, and throbs while speaking.
 
 ### How Claude controls the mirror (tool use)
 [tools.py](../services/voice/tools.py) describes thirteen tools to Claude: time, weather,
-volume, widgets, pages, timers and music. Each has a name, a description and a JSON schema.
+volume, widgets, pages, timers, music and reminders. Each has a name, a description and a JSON schema.
 When you say *"turn it down a bit"*:
 
 1. We send your words, the tool list and the conversation so far.
@@ -91,27 +91,43 @@ numbers over time:
 | Gesture | Detected when | Mirror does |
 |---|---|---|
 | Pointer | hand visible | moves the cursor |
-| Pinch on a widget, then move | pinch ratio below 0.35 for 3 frames | drags the widget (position is saved) |
-| Pinch on empty space, move up/down | same | changes volume |
+| Quick pinch | thumb and index finger together (pinch ratio below 0.35 for 2 frames), then apart within 0.7 s | clicks what's under the hand |
+| Pinch and hold on a widget, then move | pinch held 0.7 s | drags the widget (position is saved) |
+| Pinch and hold, then turn like a knob | wrist and knuckles turned 15 degrees or more, and more turning than moving | changes volume, clockwise = louder |
+| Pinch with both hands, move apart / together | both pinches held at once | makes the widget between them bigger / smaller (size is saved) |
 | Swipe | open hand moves 25% of the frame in under 0.35 s, mostly sideways | next / previous page |
-| Palm hold | open hand still for 1 s | wakes the mirror, "clicks" what's under the hand |
+
+**The lock.** [lock.py](../services/gestures/lock.py) sits in front of everything. Gestures do
+nothing until you hold both open palms toward the mirror for 2 seconds; a fist turns them off
+again. It tells palms from backs of hands by the order of the knuckles: with palms forward, both
+index fingers are on the inside.
+
+**Two hands.** [two_hands.py](../services/gestures/two_hands.py) runs one recognizer per hand.
+MediaPipe can list the hands in a different order each frame, so each one is matched to
+the closest hand from the frame before. The hand that pinches first is in charge; when the
+other joins in, the drag ends and a resize begins. The widget's size follows the *ratio* of
+the distance between your hands, so it doesn't matter how far apart they start.
 
 **4. Avoiding accidental triggers.**
 - Low-confidence detections are ignored.
-- A pinch needs several frames in a row to start or end.
+- A pinch needs two frames in a row to start, and three to let go of a widget.
 - *Hysteresis*: a pinch starts below 0.35 but ends only above 0.55, so a value near
   one threshold can't flicker.
-- Swipes have a cooldown, and a palm hold fires only once until you move.
+- Swipes have a cooldown.
+- A click only counts if your hand stayed in place.
 - Cursor jitter is smoothed by a One Euro filter ([smoothing.py](../services/gestures/smoothing.py)).
   It smooths heavily when your hand is still and lightly when it moves fast.
 
 **Why the mirror decides what a pinch means.** The gesture service doesn't know
 where the widgets are on screen; the browser does. So the service only reports
 "pinch started at (x, y)", like a mouse driver. MMM-MirrorBridge checks what's under
-that point and chooses between dragging and volume.
+that point, then waits to see whether you mostly move your hand (drag that widget) or
+mostly turn it (volume). Turning your wrist also shifts your hand a little, so it compares
+the two instead of reacting to whichever starts first.
 
 Every rule is in [recognizer.py](../services/gestures/recognizer.py) and is
-covered by tests with made-up hands in [tests/test_recognizer.py](../services/tests/test_recognizer.py).
+covered by tests with made-up hands in [tests/test_recognizer.py](../services/tests/test_recognizer.py)
+and [tests/test_two_hands.py](../services/tests/test_two_hands.py).
 Change a threshold, run `pytest`, and see what breaks.
 
 ## Behind the mirror glass
@@ -126,5 +142,5 @@ Change a threshold, run `pytest`, and see what breaks.
 - A custom "hey mirror" wake word (openWakeWord has a training notebook).
 - Interrupting the assistant mid-reply ("barge-in"). This needs echo cancellation;
   far-field mic arrays like the ReSpeaker have it built in.
-- Starting voice listening with a palm hold, using the `GESTURE` notification.
+- Starting voice listening with a click, using the `GESTURE` notification.
 - Streaming the Claude reply into Piper sentence by sentence, so speech starts sooner.

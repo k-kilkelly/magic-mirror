@@ -76,7 +76,7 @@ def test_config_is_accepted_by_the_sdk():
     assert cfg.response_modalities == ["AUDIO"]
     assert any(t.google_search is not None for t in cfg.tools)
     decls = next(t.function_declarations for t in cfg.tools if t.function_declarations)
-    assert len(decls) == 13
+    assert len(decls) == 16
 
 
 def test_tool_call_runs_mirror_tool_and_replies():

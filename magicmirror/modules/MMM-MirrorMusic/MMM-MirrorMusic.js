@@ -1,6 +1,7 @@
 /* MMM-MirrorMusic: shows what's playing on Spotify and lets the mirror control it.
- * Hold a palm over it (or click) to play/pause. MMM-MirrorBridge calls command()
- * for voice requests. It takes up no space when nothing is playing.
+ * Quick pinches (or clicks) on it: one = play/pause, two = next song, three = previous.
+ * MMM-MirrorBridge calls command() for voice requests. It takes up no space when nothing
+ * is playing.
  */
 
 /* global Module */
@@ -9,13 +10,15 @@ Module.register("MMM-MirrorMusic", {
 	defaults: {
 		clientId: "",
 		playingSeconds: 5,   // how often to ask Spotify while music plays...
-		idleSeconds: 20      // ...and while it doesn't
+		idleSeconds: 20,     // ...and while it doesn't
+		multiPinchMs: 800    // wait this long for another pinch before acting
 	},
 
 	start () {
 		this.state = { status: "loading" };
 		this.waiting = new Map();   // command id -> resolve
 		this.nextId = 0;
+		this.pinches = 0;
 		this.sendSocketNotification("CONFIG", { ...this.config, port: window.location.port || 80 });
 		setInterval(() => this.renderProgress(), 1000);
 	},
@@ -34,12 +37,13 @@ Module.register("MMM-MirrorMusic", {
 		};
 		this.root = document.createElement("div");
 		this.root.className = "music";
+		this.root.dataset.multiClick = "";   // MMM-MirrorBridge: keep quick pinches together
 		this.art = el("music-art", this.root, "img");
 		const info = el("music-info", this.root);
 		this.title = el("music-title bright", info);
 		this.artist = el("music-artist", info);
 		this.fill = el("music-fill", el("music-bar", info));
-		this.root.addEventListener("click", () => this.command("toggle"));
+		this.root.addEventListener("click", () => this.countPinch());
 		this.render();
 		return this.root;
 	},
@@ -55,6 +59,27 @@ Module.register("MMM-MirrorMusic", {
 			this.waiting.get(id)?.(result);
 			this.waiting.delete(id);
 		}
+	},
+
+	notificationReceived (notification, payload) {
+		if (notification === "GESTURE" && payload.type === "pinch") this.pinchDown = payload.down;
+	},
+
+	// One pinch can't act right away, because it may be the first of two or three.
+	countPinch () {
+		clearTimeout(this.pinchTimer);
+		this.pinches++;
+		const deadline = Date.now() + 2 * this.config.multiPinchMs;
+		const act = () => {
+			if (this.pinchDown && this.pinches < 3 && Date.now() < deadline) {
+				this.pinchTimer = setTimeout(act, 100);   // mid-pinch: let it finish and be counted
+				return;
+			}
+			this.command({ 1: "toggle", 2: "next", 3: "previous" }[this.pinches]);
+			this.pinches = 0;
+		};
+		if (this.pinches === 3) act();
+		else this.pinchTimer = setTimeout(act, this.config.multiPinchMs);
 	},
 
 	// Returns a promise of { ok, data } or { ok: false, error }.

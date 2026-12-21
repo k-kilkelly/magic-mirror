@@ -68,10 +68,10 @@ Pipeline: wake word → speech-to-text → LLM → text-to-speech → speakers.
 ### Gesture control
 - Use MediaPipe Hands (or MediaPipe Gesture Recognizer) on the camera feed, in a Python service.
 - Gestures (adjust after testing):
-  - Pinch + move up/down, or rotate hand: music volume
+  - Pinch and hold, then rotate hand: music volume
   - Swipe left/right: switch widget pages
   - Pinch-and-drag: move a widget
-  - Open palm hold: select / wake
+  - Quick pinch: select (open palm hold in the first version)
 - Send commands to MagicMirror² via a custom module (WebSocket or MMM-Remote-Control API).
 - Add debouncing and a confidence threshold so gestures don't fire by accident.
 - Measure FPS and CPU on the Pi 5; drop resolution for tracking if needed.

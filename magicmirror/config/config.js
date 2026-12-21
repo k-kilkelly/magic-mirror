@@ -91,12 +91,17 @@ const config = {
 				port: 8765,
 				// Module names or `classes` from above. Anything not listed is on every page.
 				pages: [
-					["calendar", "forecast", "compliments"],
+					["calendar", "forecast", "compliments", "MMM-MirrorReminders"],
 					["newsfeed", "hourly"]
 				],
 				// Windows has no pactl, so the volume bar moves but the PC's volume doesn't.
 				...(windows ? { volumeCommand: [], getVolumeCommand: [] } : {})
-			} }
+			} },
+
+		/* Add new widgets at the END of this list. Where you've moved and resized widgets is
+		   saved by their number in it, so adding one higher up would mix up your layout. */
+		{ module: "MMM-MirrorCalendar" },   // click the calendar: next 7 days or today
+		{ module: "MMM-MirrorReminders", position: "top_right", header: "Reminders" }   // page 1
 	]
 };
 

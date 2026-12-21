@@ -60,3 +60,6 @@ header {
 /* ---- greeting ---- */
 .compliments .module-content { font-size: 2.2rem; line-height: 1.2; }
 .compliments .thin { font-family: var(--font-primary), sans-serif; font-weight: 300; }   /* hairlines get lost in the glass */
+
+/* ---- reminders: room for the forecast above to be moved a little ---- */
+.module.MMM-MirrorReminders { margin-top: 70px; }

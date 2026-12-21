@@ -1,0 +1,12 @@
+.reminders { width: 390px; text-align: left; font-size: 1rem; line-height: 1.25; }
+.reminders-summary { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; }
+.reminders-arrow { font-size: 1.6rem; line-height: 1; transform: rotate(90deg); transition: transform 0.2s; }
+.reminders-arrow.open { transform: rotate(-90deg); }
+/* Tall rows: a pinch is less exact than a mouse. */
+.reminders-item { display: flex; align-items: center; gap: 18px; min-height: 68px; color: #fff; }
+.reminders-box { width: 34px; height: 34px; flex: none; box-sizing: border-box; border: 2px solid #ccc; border-radius: 50%; text-align: center; line-height: 30px; font-size: 24px; }
+.reminders-text { min-width: 0; overflow-wrap: anywhere; }
+.reminders-item.done { color: #999; }
+.reminders-item.done .reminders-text { text-decoration: line-through; }
+.reminders-more { padding: 6px 0; font-size: 0.8rem; }
+.module.reminders-covered { opacity: 0 !important; }

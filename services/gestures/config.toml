@@ -3,6 +3,8 @@
 log_level = "INFO"
 mirror_url = "ws://127.0.0.1:8765"
 stats_every_s = 5.0     # how often to log FPS and CPU
+max_hands = 2           # 2 = pinch with both hands to resize a widget. 1 = faster, no resizing,
+                        # and one open hand unlocks
 
 [camera]
 source = "webcam"       # "webcam" on your PC, "picamera2" for the Pi Camera Module
@@ -24,13 +26,25 @@ smoothing_min_cutoff = 1.0   # lower = steadier cursor, more lag
 smoothing_beta = 5.0         # higher = less lag when moving fast
 pinch_on = 0.35              # thumb-index distance (in hand sizes) that starts a pinch
 pinch_off = 0.55             # ...and that ends it
-confirm_frames = 3
+confirm_frames = 3           # frames to let go of a widget
+grab_hold_s = 0.7            # let go of a pinch sooner = click. Hold longer = grab and move
+quick_frames = 2             # frames for a pinch to start, or for a click to let go
+double_pinch_s = 1.1         # this soon after a click, one frame is enough for both
+quick_off = 0.50             # like pinch_off, for clicks: fast pinches open less
+click_radius = 0.06          # how far your hand may drift during a click (fraction of the screen)
+click_angle = 15.0           # ...and turn (degrees)
 open_fingers = 4
-swipe_window_s = 0.5         # the sweep must happen within this time...
-swipe_min_distance = 0.18    # ...and cover this fraction of the image width
+swipe_window_s = 0.6         # the sweep must happen within this time...
+swipe_min_distance = 0.15    # ...and cover this fraction of the image width
 swipe_max_slope = 0.8        # how far off horizontal a swipe may be (|dy|/|dx|)
 swipe_cooldown_s = 0.8
 swipe_open_fingers = 3       # straight fingers needed during a swipe
-swipe_grace_frames = 3       # blurry "not open" frames allowed mid-swipe
-hold_s = 1.0
-hold_radius = 0.03
+swipe_open_share = 0.5       # share of the sweep the hand must look open (it blurs)
+swipe_return_s = 1.5         # this soon after a swipe, the other way is just your hand coming back
+
+# The lock: gestures do nothing until you hold both open palms toward the mirror.
+unlock_hold_s = 2.0          # for how long
+facing_min = 0.3             # how squarely your palms must face the mirror (0 = edge-on)
+fist_hold_s = 0.5            # a fist this long locks again
+fist_curl = 0.8              # lower = your fingers must be curled tighter to count as a fist
+idle_lock_s = 10.0           # also lock after no hands for this long (0 = only a fist locks)

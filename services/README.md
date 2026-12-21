@@ -74,7 +74,12 @@ Try: *"what's the weather tomorrow?"* (set your latitude/longitude in
 python -m gestures --preview      # webcam window with the hand skeleton and gesture names
 ```
 The grey box in the preview is the active area that maps to the full screen.
-Try pinching, a quick open-hand swipe, and holding an open palm still for a second.
+**First unlock it:** hold both open palms toward the camera for 2 seconds. Make a fist to lock it
+again. It also locks after 10 seconds with no hands in view.
+
+Try a quick pinch (click), a pinch held for 0.7 seconds and then moved (drag)
+or turned like a knob (volume), and a quick open-hand swipe.
+Pinch with both hands and move them apart to make a widget bigger.
 The log prints FPS and CPU every 5 seconds.
 
 **With the real MagicMirror²:** install the module (see its README), add it to
@@ -99,7 +104,12 @@ To start both at boot, follow the instructions at the top of
 | Background noise counts as speech | `endpointer.min_rms` up |
 | Replies feel slow | `stt.model = "tiny.en"`; `claude.web_search = false` for simple commands |
 | Cursor jittery / laggy | `smoothing_min_cutoff` down / `smoothing_beta` up |
+| Volume changes when you meant to drag / turning is ignored | `turnStart` up / down in the MMM-MirrorBridge config |
+| Double pinches count as one | open your fingers wider between pinches, or `quick_off` down |
+| Clicks turn into grabs / grabbing feels slow | `grab_hold_s` up / down |
 | Pinch starts too easily / too hard | `pinch_on` down / up |
 | Swipes trigger when you're just moving | `swipe_min_distance` up |
-| Swipes hard to trigger | `swipe_min_distance` down, `swipe_window_s` up, `swipe_grace_frames` up |
-| Gestures slow on the Pi | camera `width`/`height` down (e.g. 480x360) |
+| Swipes hard to trigger | `swipe_min_distance` down, `swipe_window_s` up. The log says why a sweep didn't count ("Not a swipe: ...") |
+| Hard to unlock | `facing_min` down, or `unlock_hold_s` down |
+| Locks when you didn't make a fist / ignores your fist | `fist_curl` down / up |
+| Gestures slow on the Pi | `max_hands = 1` (no resizing), or camera `width`/`height` down (e.g. 480x360) |

@@ -5,14 +5,15 @@
  *   - hand cursor, volume bar, timers
  * It also acts on messages from the Python services:
  *   - widget.show / widget.hide / page.next / page.prev   (voice tools)
- *   - gesture.pointer / pinch_* / swipe / palm_hold         (gesture service)
+ *   - gesture.pointer / click / pinch_* / resize_* / swipe  (gesture service)
  *
- * What a pinch does depends on where it starts. Pinch on a widget and drag to
- * move it (the position is remembered). Pinch on empty space and move up/down to
- * change the volume.
+ * A quick pinch clicks. With a held pinch, whichever you do first counts: move your hand
+ * to drag the widget you pinched (its position is remembered), or turn it like a knob to
+ * change the volume, anywhere on screen. Pinch with both hands and move them apart or
+ * together to resize the widget between them.
  *
- * Other modules can react too: this module re-broadcasts "VOICE_STATE",
- * "GESTURE" and "MIRROR_WAKE" notifications.
+ * Other modules can react too: this module re-broadcasts "VOICE_STATE"
+ * and "GESTURE" notifications.
  */
 
 /* global Module, MM, Log */
@@ -26,10 +27,17 @@ Module.register("MMM-MirrorBridge", {
 		// Example: [["calendar", "forecast"], ["newsfeed", "hourly"], ["MMM-Spotify"]]
 		pages: [],
 		swipeLeftIsNext: true,
-		volumeSensitivity: 1.5,   // pinch-drag over the full screen height = 150 volume points
+		volumeDegrees: 180,       // turning a pinch this far takes the volume from 0 to 100
+		turnStart: 15,            // degrees before a held pinch counts as turning...
+		moveStart: 0.06,          // ...and fraction of the screen before it counts as moving
 		showCursor: true,
 		cursorHideMs: 1500,
+		multiClickMs: 1800,       // clicks this close together go to the same widget
+		minScale: 0.5,            // how far two hands can shrink or grow a widget
+		maxScale: 3,
 		transcriptSeconds: 8,
+		gesturesOnText: "Gestures on",   // shown in place of the greeting when gestures unlock
+		gesturesOnMs: 1000,
 		animationMs: 400,
 		// Linux/PipeWire defaults (Raspberry Pi OS). Set both to [] to disable (e.g. on Windows).
 		volumeCommand: ["pactl", "set-sink-volume", "@DEFAULT_SINK@", "{level}%"],
@@ -64,6 +72,11 @@ Module.register("MMM-MirrorBridge", {
 		this.ring = el("bridge-voice state-idle");
 		this.caption = el("bridge-caption");
 		this.cursorEl = el("bridge-cursor");
+		this.cursorEl2 = el("bridge-cursor second");
+		this.welcomeEl = el("bridge-welcome");
+		this.lockEl = el("bridge-lock");
+		this.lockText = el("bridge-lock-text", this.lockEl);
+		this.lockFill = el("bridge-lock-fill", el("bridge-lock-bar", this.lockEl));
 		this.volumeEl = el("bridge-volume");
 		this.volumeFill = el("bridge-volume-fill", this.volumeEl);
 		this.volumeLabel = el("bridge-volume-label", this.volumeEl);
@@ -111,12 +124,17 @@ Module.register("MMM-MirrorBridge", {
 			case "page.set": return this.showPage(Number(msg.index));
 			case "timer.start": return this.startTimer(msg.seconds, msg.label);
 			case "music.command": return this.musicCommand(msg);
+			case "reminders.command": return this.remindersCommand(msg);
 			case "gesture.pointer": return this.movePointer(msg);
 			case "gesture.pinch_start": return this.pinchStart(msg);
 			case "gesture.pinch_move": return this.pinchMove(msg);
 			case "gesture.pinch_end": return this.pinchEnd();
+			case "gesture.resize_start": return this.resizeStart(msg);
+			case "gesture.resize_move": return this.resizeMove(msg);
+			case "gesture.resize_end": return this.resizeEnd();
+			case "gesture.lock": return this.showLock(msg);
 			case "gesture.swipe": return this.swipe(msg.direction);
-			case "gesture.palm_hold": return this.palmHold(msg);
+			case "gesture.click": return this.click(msg);
 			default: return { ok: false, error: `Unknown message type ${msg.type}` };
 		}
 	},
@@ -143,6 +161,12 @@ Module.register("MMM-MirrorBridge", {
 		const music = this.otherModules().find((m) => m.name === "MMM-MirrorMusic");
 		if (!music) return { ok: false, error: "The music widget isn't installed." };
 		return music.command(msg.action, { query: msg.query, kind: msg.kind });
+	},
+
+	remindersCommand (msg) {
+		const reminders = this.otherModules().find((m) => m.name === "MMM-MirrorReminders");
+		if (!reminders) return { ok: false, error: "The reminders widget isn't installed." };
+		return reminders.command(msg.action, { text: msg.text });
 	},
 
 	/* --------------------------------------------------------------- widgets */
@@ -222,16 +246,31 @@ Module.register("MMM-MirrorBridge", {
 		return { x: msg.x * window.innerWidth, y: msg.y * window.innerHeight };
 	},
 
+	// msg.hand: 0 (or missing) = the hand in charge, 1 = the other one.
 	movePointer (msg) {
-		this.cursor = { x: msg.x, y: msg.y };
+		if (!msg.hand) this.cursor = { x: msg.x, y: msg.y };
 		if (!this.config.showCursor) return;
+		const el = msg.hand ? this.cursorEl2 : this.cursorEl;
 		const { x, y } = this.toPx(msg);
-		this.cursorEl.style.transform = `translate(${x}px, ${y}px)`;
-		this.cursorEl.classList.toggle("visible", Boolean(msg.visible));
-		clearTimeout(this.cursorTimer);
-		if (msg.visible) {
-			this.cursorTimer = setTimeout(() => this.cursorEl.classList.remove("visible"), this.config.cursorHideMs);
+		el.style.transform = `translate(${x}px, ${y}px)`;
+		el.classList.toggle("visible", Boolean(msg.visible));
+		if (msg.pinch !== undefined && msg.pinch !== el.classList.contains("pinching")) {
+			el.classList.toggle("pinching", msg.pinch);
+			this.sendNotification("GESTURE", { type: "pinch", down: msg.pinch });
 		}
+		clearTimeout(el.hideTimer);
+		if (msg.visible) el.hideTimer = setTimeout(() => el.classList.remove("visible"), this.config.cursorHideMs);
+	},
+
+	// Where the user has moved a widget to, and how big they made it.
+	layoutOf (el) {
+		return { dx: 0, dy: 0, scale: 1, ...this.offsets[el.id] };
+	},
+
+	setLayout (el, layout) {
+		this.offsets[el.id] = layout;
+		el.style.transformOrigin = "0 0";
+		el.style.transform = `translate(${layout.dx}px, ${layout.dy}px) scale(${layout.scale})`;
 	},
 
 	// The visible module under a screen point, or null. Each module's wrapper
@@ -248,34 +287,41 @@ Module.register("MMM-MirrorBridge", {
 	pinchStart (msg) {
 		this.movePointer({ ...msg, visible: true });
 		this.cursorEl.classList.add("pinching");
-		const px = this.toPx(msg);
-		const el = this.moduleAt(px);
-		if (el) {
-			const base = this.offsets[el.id] || { dx: 0, dy: 0 };
-			this.drag = { kind: "widget", el, start: px, base };
-			el.classList.add("bridge-dragging");
-		} else {
-			this.drag = { kind: "volume", startY: msg.y, startLevel: this.volume };
-			this.flashVolume();
-		}
+		const el = this.moduleAt(this.toPx(msg));
+		if (el) el.classList.add("bridge-dragging");
+		this.drag = { kind: "undecided", el, start: { x: msg.x, y: msg.y } };
 	},
 
 	pinchMove (msg) {
 		this.movePointer({ ...msg, visible: true });
 		const d = this.drag;
 		if (!d) return;
+		const angle = msg.angle || 0;
+		if (d.kind === "undecided") {
+			// Turning your wrist also shifts your hand, and moving it also turns it a bit.
+			// So compare the two, and go with whichever is further past its threshold.
+			const turned = Math.abs(angle) / this.config.turnStart;
+			const moved = d.el ? Math.hypot(msg.x - d.start.x, msg.y - d.start.y) / this.config.moveStart : 0;
+			if (Math.max(turned, moved) < 1) return;
+			if (turned >= moved) {
+				if (d.el) d.el.classList.remove("bridge-dragging");
+				Object.assign(d, { kind: "volume", level: this.volume, angle });
+			} else {
+				Object.assign(d, { kind: "widget", from: this.toPx(msg), base: this.layoutOf(d.el) });
+			}
+		}
 		if (d.kind === "widget") {
 			const px = this.toPx(msg);
-			const off = { dx: d.base.dx + px.x - d.start.x, dy: d.base.dy + px.y - d.start.y };
-			d.el.style.transform = `translate(${off.dx}px, ${off.dy}px)`;
-			this.offsets[d.el.id] = off;
+			this.setLayout(d.el, { ...d.base, dx: d.base.dx + px.x - d.from.x, dy: d.base.dy + px.y - d.from.y });
 		} else {
-			// Hand up = louder. y grows downward, so subtract.
-			const level = Math.round(d.startLevel + (d.startY - msg.y) * this.config.volumeSensitivity * 100);
-			const clamped = Math.max(0, Math.min(100, level));
-			if (clamped !== this.volume) {
-				this.volume = clamped;
-				this.sendSocketNotification("SET_VOLUME", { level: clamped });
+			// Clockwise = louder. Added up step by step, so that after turning past 0 or
+			// 100 it responds at once when you turn back.
+			d.level = Math.max(0, Math.min(100, d.level + (angle - d.angle) * 100 / this.config.volumeDegrees));
+			d.angle = angle;
+			const level = Math.round(d.level);
+			if (level !== this.volume) {
+				this.volume = level;
+				this.sendSocketNotification("SET_VOLUME", { level });
 			}
 			this.flashVolume();
 		}
@@ -283,11 +329,89 @@ Module.register("MMM-MirrorBridge", {
 
 	pinchEnd () {
 		this.cursorEl.classList.remove("pinching");
-		if (this.drag && this.drag.kind === "widget") {
-			this.drag.el.classList.remove("bridge-dragging");
-			this.saveOffsets();
-		}
+		if (this.drag?.el) this.drag.el.classList.remove("bridge-dragging");
+		if (this.drag?.kind === "widget") this.saveOffsets();
 		this.drag = null;
+	},
+
+	// Gestures are off until both palms are held up (services/gestures/lock.py decides).
+	showLock ({ state, progress }) {
+		if (state === "unlocked" && this.lockState !== "unlocked") this.showWelcome();
+		this.lockState = state;
+		this.lockEl.className = `bridge-lock state-${state}`;
+		this.lockText.textContent = "Keep both palms up";
+		this.lockFill.style.width = `${progress * 100}%`;
+		// It repeats every second. Silence means the gesture service has stopped.
+		clearTimeout(this.lockTimer);
+		if (state !== "locked") this.lockTimer = setTimeout(() => {
+			this.lockEl.className = "bridge-lock";
+			this.lockState = "locked";
+		}, 3000);
+	},
+
+	// Say so where the greeting is (on any page), then give the greeting its place back.
+	showWelcome () {
+		const greeting = document.querySelector(".module.compliments");
+		const rect = greeting && !greeting.classList.contains("hidden") && greeting.getBoundingClientRect();
+		const spot = rect && rect.height ? rect : null;
+		this.welcomeEl.style.left = spot ? `${spot.left + spot.width / 2}px` : "50%";
+		this.welcomeEl.style.top = spot ? `${spot.top + spot.height / 2}px` : "65%";
+		this.welcomeEl.textContent = this.config.gesturesOnText;
+		this.welcomeEl.classList.add("visible");
+		if (greeting) greeting.classList.add("bridge-muted");
+		clearTimeout(this.welcomeTimer);
+		this.welcomeTimer = setTimeout(() => {
+			this.welcomeEl.classList.remove("visible");
+			if (greeting) greeting.classList.remove("bridge-muted");
+		}, this.config.gesturesOnMs);
+	},
+
+	resizeStart (msg) {
+		const a = this.toPx(msg);
+		const b = this.toPx({ x: msg.x2, y: msg.y2 });
+		const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+		this.resize = null;
+		// The widget between the hands, or else one that a hand is on.
+		const el = this.moduleAt(mid) || this.moduleAt(a) || this.moduleAt(b);
+		if (!el) return;
+		this.cursorEl.classList.add("pinching");
+		this.cursorEl2.classList.add("pinching");
+		el.classList.add("bridge-dragging");
+		const base = this.layoutOf(el);
+		const rect = el.getBoundingClientRect();
+		this.resize = { el, base, mid,
+			spread: Math.max(msg.spread, 0.05),   // hands almost touching would make it far too jumpy
+			// Its top left corner and size before any moving or resizing.
+			left: rect.left - base.dx, top: rect.top - base.dy,
+			width: rect.width / base.scale, height: rect.height / base.scale,
+			center: { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } };
+	},
+
+	// Grows around the widget's center, and follows the hands if they move together.
+	resizeMove (msg) {
+		const r = this.resize;
+		if (!r) return;
+		const { minScale, maxScale } = this.config;
+		const scale = Math.max(minScale, Math.min(maxScale, r.base.scale * msg.spread / r.spread));
+		const a = this.toPx(msg);
+		const b = this.toPx({ x: msg.x2, y: msg.y2 });
+		const place = (center, shift, size, screen) => {
+			const start = center + shift - size / 2;
+			// Keep all of it on screen, unless it's too big to fit anyway.
+			return size <= screen ? Math.max(0, Math.min(screen - size, start)) : start;
+		};
+		const x = place(r.center.x, (a.x + b.x) / 2 - r.mid.x, r.width * scale, window.innerWidth);
+		const y = place(r.center.y, (a.y + b.y) / 2 - r.mid.y, r.height * scale, window.innerHeight);
+		this.setLayout(r.el, { dx: x - r.left, dy: y - r.top, scale });
+	},
+
+	resizeEnd () {
+		this.cursorEl.classList.remove("pinching");
+		this.cursorEl2.classList.remove("pinching");
+		if (!this.resize) return;
+		this.resize.el.classList.remove("bridge-dragging");
+		this.resize = null;
+		this.saveOffsets();
 	},
 
 	swipe (direction) {
@@ -296,9 +420,8 @@ Module.register("MMM-MirrorBridge", {
 		if (this.config.pages.length) this.showPage(this.page + (next ? 1 : -1));
 	},
 
-	palmHold (msg) {
-		this.sendNotification("MIRROR_WAKE");
-		this.sendNotification("GESTURE", { type: "palm_hold", x: msg.x, y: msg.y });
+	click (msg) {
+		this.sendNotification("GESTURE", { type: "click", x: msg.x, y: msg.y });
 		const px = this.toPx(msg);
 		const ripple = document.createElement("div");
 		ripple.className = "bridge-ripple";
@@ -306,8 +429,15 @@ Module.register("MMM-MirrorBridge", {
 		ripple.style.top = `${px.y}px`;
 		this.root.appendChild(ripple);
 		setTimeout(() => ripple.remove(), 800);
-		// "Select": click whatever is under the hand (modules can listen for clicks).
-		const target = document.elementsFromPoint(px.x, px.y).find((e) => !this.root.contains(e));
+		// Click whatever is under the hand (modules can listen for clicks).
+		// Hands drift, so on a widget that counts pinches (data-multi-click), a second or third
+		// quick pinch nearby goes to the same place as the first.
+		const last = this.lastClick;
+		const again = last && last.target.isConnected && last.target.closest("[data-multi-click]") && Date.now() - last.time < this.config.multiClickMs
+			&& Math.hypot(msg.x - last.x, msg.y - last.y) < 0.1;
+		const target = again ? last.target
+			: document.elementsFromPoint(px.x, px.y).find((e) => !this.root.contains(e));
+		this.lastClick = target && { target, time: Date.now(), x: msg.x, y: msg.y };
 		if (target) target.click();
 	},
 
@@ -326,9 +456,9 @@ Module.register("MMM-MirrorBridge", {
 	},
 
 	applyOffsets () {
-		for (const [id, off] of Object.entries(this.offsets)) {
+		for (const id of Object.keys(this.offsets)) {
 			const el = document.getElementById(id);
-			if (el) el.style.transform = `translate(${off.dx}px, ${off.dy}px)`;
+			if (el) this.setLayout(el, this.layoutOf(el));
 		}
 	},
 
