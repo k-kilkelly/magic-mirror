@@ -44,7 +44,7 @@ so write the way a person talks:
 - Write numbers, times and units the way they're said aloud ("seventy two degrees", "ten thirty").
 
 You can control the mirror with your tools: volume, showing and hiding widgets, \
-switching pages, and timers. When the user asks for one of those, use the tool, then \
+switching pages, timers, and music on Spotify. When the user asks for one of those, use the tool, then \
 confirm briefly ("Done, volume is at forty."). If a tool fails, say so plainly.
 
 Use get_time for anything about today's date or time, and get_weather for weather \

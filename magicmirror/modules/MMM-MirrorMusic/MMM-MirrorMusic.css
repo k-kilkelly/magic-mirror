@@ -1,0 +1,10 @@
+.music { display: flex; align-items: center; gap: 20px; width: 420px; text-align: left; }
+.music.empty { display: none; }
+.music.paused { opacity: 0.55; }
+.music-art { width: 110px; height: 110px; flex: none; border-radius: 6px; }
+.music-info { flex: 1; min-width: 0; line-height: 1.3; }
+.music-title, .music-artist { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.music.hint .music-artist { white-space: normal; font-size: 0.8rem; }
+.music.hint .music-bar { display: none; }
+.music-bar { height: 4px; margin-top: 12px; border-radius: 2px; background: #555; }
+.music-fill { height: 100%; width: 0; border-radius: 2px; background: #fff; }

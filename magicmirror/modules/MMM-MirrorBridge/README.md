@@ -11,13 +11,13 @@ ln -s ~/magic-mirror/magicmirror/modules/MMM-MirrorBridge .   # or copy the fold
 cd MMM-MirrorBridge && npm install
 ```
 Add it to `config/config.js` with `position: "fullscreen_above"`. See
-[config.example.js](../../config/config.example.js) for the options.
+[config.js](../../config/config.js) for the options.
 
 ## Options
 | Option | Default | Meaning |
 |---|---|---|
 | `host`, `port` | `127.0.0.1`, `8765` | WebSocket the services connect to (local only) |
-| `pages` | `[]` | Lists of module names; swipe or say "next page" to switch |
+| `pages` | `[]` | Lists of module names or `classes`; swipe or say "next page" to switch. Dots at the bottom show the current page |
 | `swipeLeftIsNext` | `true` | Swipe direction that goes to the next page |
 | `volumeSensitivity` | `1.5` | Volume change for a pinch-drag across the screen height |
 | `showCursor` | `true` | Show the hand cursor |
@@ -39,6 +39,7 @@ JSON over WebSocket. A message with an `id` gets a reply:
 | `page.next` / `page.prev` / `page.set` | `index` (set only) | voice | switch page |
 | `volume.get` / `volume.set` / `volume.change` | `level` / `delta` | voice | reply: `{level}` |
 | `timer.start` | `seconds`, `label` | voice | countdown on screen |
+| `music.command` | `action`: play / pause / toggle / next / previous / now / search, `query`, `kind` (search only) | voice | controls Spotify through MMM-MirrorMusic; reply: what's playing, for now and search |
 | `gesture.pointer` | `x`, `y` (0..1), `visible` | gestures | cursor |
 | `gesture.pinch_start` / `pinch_move` / `pinch_end` | `x`, `y` | gestures | drag a widget, or volume in empty space |
 | `gesture.swipe` | `direction`: left / right | gestures | change page |

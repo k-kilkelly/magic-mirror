@@ -52,7 +52,7 @@
   position: fixed;
   left: 10%;
   right: 10%;
-  bottom: 150px;
+  bottom: 210px;
   text-align: center;
   font-size: 28px;
   line-height: 1.35;
@@ -134,10 +134,11 @@
   font-size: 22px;
 }
 
-/* ---- timers (bottom left) ---- */
+/* ---- timers (bottom right; music sits bottom left) ---- */
 .bridge-timers {
   position: fixed;
-  left: 40px;
+  right: 56px;
+  text-align: right;
   bottom: 60px;
   font-size: 30px;
   color: #fff;
@@ -146,3 +147,22 @@
 @keyframes bridge-blink {
   50% { opacity: 0.2; }
 }
+
+/* ---- page dots (bottom center) ---- */
+.bridge-dots {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 26px;
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+}
+.bridge-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #666;
+  transition: background 0.3s;
+}
+.bridge-dot.current { background: #fff; }

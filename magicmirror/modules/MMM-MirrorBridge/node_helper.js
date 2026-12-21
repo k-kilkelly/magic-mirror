@@ -106,7 +106,7 @@ module.exports = NodeHelper.create({
 				// Everything else is for the browser half (gestures, voice state, widgets...).
 				if (msg.id) {
 					this.pending.set(msg.id, ws);
-					setTimeout(() => this.pending.delete(msg.id), 5000);
+					setTimeout(() => this.pending.delete(msg.id), 30000);   // Spotify can be slow
 				}
 				this.sendSocketNotification("EVENT", msg);
 		}

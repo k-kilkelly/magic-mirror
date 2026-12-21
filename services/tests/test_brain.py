@@ -161,3 +161,14 @@ def test_set_timer_announces():
     import time
     time.sleep(1.5)
     assert said == ["Your tea timer is done."]
+
+
+def test_music_tools_send_bridge_commands():
+    bus = FakeBus()
+    tools = MirrorTools(bus, ToolSettings(), announce=lambda t: None)
+    tools.run("control_music", {"action": "pause"})
+    tools.run("play_music", {"query": "Dreams", "kind": "track"})
+    assert bus.requests == [
+        {"type": "music.command", "action": "pause"},
+        {"type": "music.command", "action": "search", "query": "Dreams", "kind": "track"},
+    ]

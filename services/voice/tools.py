@@ -96,14 +96,21 @@ class MirrorTools:
                   {"delta": {"type": "integer", "description": "Positive to raise, negative to lower."}}),
             _tool("list_widgets", "List the widgets (modules) on the mirror and whether each is visible."),
             _tool("show_widget", "Show a hidden widget on the mirror.",
-                  {"name": {"type": "string", "description": "Widget name, as returned by list_widgets."}}),
+                  {"name": {"type": "string", "description": "Widget header from list_widgets, or its name if it has no header."}}),
             _tool("hide_widget", "Hide a widget on the mirror.",
-                  {"name": {"type": "string", "description": "Widget name, as returned by list_widgets."}}),
+                  {"name": {"type": "string", "description": "Widget header from list_widgets, or its name if it has no header."}}),
             _tool("change_page", "Switch the mirror to the next or previous page of widgets.",
                   {"direction": {"type": "string", "enum": ["next", "previous"]}}),
             _tool("set_timer", "Start a countdown timer that shows on the mirror and is announced when done.",
                   {"minutes": {"type": "number", "description": "Duration in minutes (0.5 = 30 seconds)."},
                    "label": {"type": "string", "description": "Short name such as 'pasta'. Empty string if none."}}),
+            _tool("get_now_playing", "Get the song playing on Spotify right now."),
+            _tool("control_music", "Resume, pause or skip the music on Spotify.",
+                  {"action": {"type": "string", "enum": ["play", "pause", "next", "previous"]}}),
+            _tool("play_music", "Find a song, artist, album or playlist on Spotify and play it.",
+                  {"query": {"type": "string", "description": "What to search for, e.g. 'Dreams Fleetwood Mac'."},
+                   "kind": {"type": "string", "enum": ["any", "track", "artist", "album", "playlist"],
+                            "description": "What the user asked for. 'any' if unclear."}}),
         ]
 
     def run(self, name: str, args: dict[str, Any]) -> str:
@@ -120,6 +127,9 @@ class MirrorTools:
             "change_page": lambda direction: self._mirror(
                 {"type": "page.next" if direction == "next" else "page.prev"}),
             "set_timer": self.set_timer,
+            "get_now_playing": lambda: self._music(action="now"),
+            "control_music": lambda action: self._music(action=action),
+            "play_music": lambda query, kind: self._music(action="search", query=query, kind=kind),
         }
         fn = dispatch.get(name)
         if fn is None:
@@ -197,6 +207,10 @@ class MirrorTools:
         timer.start()
         self._timers = [t for t in self._timers if t.is_alive()] + [timer]
         return f"Timer started for {seconds} seconds."
+
+    def _music(self, **command: str) -> Any:
+        # Goes mirror -> Spotify -> mirror, sometimes several requests, so wait longer.
+        return self.bus.request({"type": "music.command", **command}, timeout=15.0) or "ok"
 
     def _mirror(self, message: dict) -> Any:
         return self.bus.request(message) or "ok"

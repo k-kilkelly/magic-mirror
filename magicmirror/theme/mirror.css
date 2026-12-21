@@ -1,0 +1,62 @@
+/* Look of the mirror. Black shows as mirror and white as light, so everything is
+   bright on pure black, and the middle of the screen stays empty for you.
+   Laid out for a 1080x1920 portrait screen. */
+
+:root {
+  --color-text: #ccc;
+  --color-text-dimmed: #999;   /* darker greys vanish behind the glass */
+  --color-text-bright: #fff;
+  --font-size: 26px;
+  --font-size-xsmall: 0.8rem;
+  --font-size-medium: 1.3rem;
+  --font-size-large: 3.4rem;
+  --gap-body-top: 56px;
+  --gap-body-right: 56px;
+  --gap-body-bottom: 56px;
+  --gap-body-left: 56px;
+  --gap-modules: 56px;
+}
+
+/* Two columns that can't run into each other. */
+.region.top.left { width: 540px; }
+.region.top.right { width: 390px; }
+
+header {
+  font-size: var(--font-size-xsmall);
+  letter-spacing: 0.12em;
+  line-height: 1.2;
+  color: var(--color-text-dimmed);
+  border-bottom: 1px solid #555;
+  padding-bottom: 8px;
+  margin-bottom: 14px;
+}
+
+/* ---- clock: time first, date under it ---- */
+.module.clock .digital { flex-direction: column-reverse; gap: 8px; }
+.module.clock .time { font-size: 6rem; font-weight: 300; letter-spacing: -0.02em; }
+.module.clock .time > span:last-child { font-size: 1.6rem; letter-spacing: 0; margin-left: 12px; }   /* am/pm */
+
+/* ---- weather ---- */
+.module.current-weather header { display: none !important; }   /* MagicMirror sets it inline */
+.module.current-weather .type-temp { font-size: 4.6rem; justify-content: flex-end; }
+.module.current-weather .module-content > div,
+.module.current-weather .module-content { text-align: right; }
+.weather .weather-forecast,
+.weather .weather-hourly { width: 100%; grid-template-columns: 1fr repeat(6, max-content); }
+.weather .weather-forecast-row,
+.weather .weather-hourly-row { column-gap: 18px; padding: 5px 0; }
+.weather .day,
+.weather .time { text-align: left; }
+
+/* ---- calendar ---- */
+.calendar td { padding-top: 6px; padding-bottom: 6px; vertical-align: baseline; }
+.calendar .time { white-space: nowrap; }
+
+/* ---- news ---- */
+.newsfeed-list { margin: 0; padding: 0; }
+.newsfeed-list li { text-align: left; margin-bottom: 26px; }
+.newsfeed .newsfeed-title { font-size: 1.05rem; font-weight: 400; }
+
+/* ---- greeting ---- */
+.compliments .module-content { font-size: 2.2rem; line-height: 1.2; }
+.compliments .thin { font-family: var(--font-primary), sans-serif; font-weight: 300; }   /* hairlines get lost in the glass */

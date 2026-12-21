@@ -21,8 +21,9 @@ Module.register("MMM-MirrorBridge", {
 	defaults: {
 		host: "127.0.0.1",
 		port: 8765,
-		// Pages: lists of module names. Modules not listed in any page are always shown.
-		// Example: [["clock", "weather", "calendar"], ["newsfeed"], ["MMM-Spotify"]]
+		// Pages: lists of module names, or `classes` from config.js to tell apart several
+		// copies of one module. Modules not listed in any page are always shown.
+		// Example: [["calendar", "forecast"], ["newsfeed", "hourly"], ["MMM-Spotify"]]
 		pages: [],
 		swipeLeftIsNext: true,
 		volumeSensitivity: 1.5,   // pinch-drag over the full screen height = 150 volume points
@@ -67,6 +68,9 @@ Module.register("MMM-MirrorBridge", {
 		this.volumeFill = el("bridge-volume-fill", this.volumeEl);
 		this.volumeLabel = el("bridge-volume-label", this.volumeEl);
 		this.timersEl = el("bridge-timers");
+		this.dotsEl = el("bridge-dots");
+		if (this.config.pages.length > 1) this.config.pages.forEach(() => el("bridge-dot", this.dotsEl));
+		this.renderDots();
 		return this.root;
 	},
 
@@ -78,14 +82,14 @@ Module.register("MMM-MirrorBridge", {
 		}
 	},
 
-	socketNotificationReceived (notification, payload) {
+	async socketNotificationReceived (notification, payload) {
 		if (notification === "VOLUME") {
 			this.volume = payload.level;
 			if (!payload.silent) this.flashVolume();
 		} else if (notification === "EVENT") {
 			let result;
 			try {
-				result = this.handle(payload) || { ok: true };
+				result = (await this.handle(payload)) || { ok: true };   // music commands take a moment
 			} catch (err) {
 				Log.error(`[MirrorBridge] ${payload.type} failed`, err);
 				result = { ok: false, error: String(err.message || err) };
@@ -106,6 +110,7 @@ Module.register("MMM-MirrorBridge", {
 			case "page.prev": return this.showPage(this.page - 1);
 			case "page.set": return this.showPage(Number(msg.index));
 			case "timer.start": return this.startTimer(msg.seconds, msg.label);
+			case "music.command": return this.musicCommand(msg);
 			case "gesture.pointer": return this.movePointer(msg);
 			case "gesture.pinch_start": return this.pinchStart(msg);
 			case "gesture.pinch_move": return this.pinchMove(msg);
@@ -132,13 +137,38 @@ Module.register("MMM-MirrorBridge", {
 		}, this.config.transcriptSeconds * 1000);
 	},
 
+	/* ----------------------------------------------------------------- music */
+
+	musicCommand (msg) {
+		const music = this.otherModules().find((m) => m.name === "MMM-MirrorMusic");
+		if (!music) return { ok: false, error: "The music widget isn't installed." };
+		return music.command(msg.action, { query: msg.query, kind: msg.kind });
+	},
+
 	/* --------------------------------------------------------------- widgets */
 
 	otherModules () {
 		return Array.from(MM.getModules()).filter((m) => m.name !== this.name && m.name !== "alert");
 	},
 
+	// A page entry is a module name or one of the module's `classes`.
+	isOnPage (m, page) {
+		const classes = String(m.data.classes || "").split(/\s+/);
+		return page.some((entry) => entry === m.name || classes.includes(entry));
+	},
+
+	// Index of the page a module is on, or -1 if it is on every page.
+	pageOf (m) {
+		return this.config.pages.findIndex((p) => this.isOnPage(m, p));
+	},
+
+	renderDots () {
+		if (!this.dotsEl) return;
+		Array.from(this.dotsEl.children).forEach((dot, i) => dot.classList.toggle("current", i === this.page));
+	},
+
 	// "weather", "Weather" and "MMM-Weather" all match the weather module.
+	// Headers match too, so "forecast" finds only the weather copy with that header.
 	findModules (name) {
 		const norm = (s) => String(s || "").toLowerCase().replace(/^mmm-/, "").replace(/[\s_-]/g, "");
 		const target = norm(name);
@@ -148,13 +178,13 @@ Module.register("MMM-MirrorBridge", {
 	setWidgetVisible (name, visible) {
 		const found = this.findModules(name);
 		if (!found.length) {
-			const names = [...new Set(this.otherModules().map((m) => m.name))].join(", ");
+			const names = [...new Set(this.otherModules().map((m) => m.data.header || m.name))].join(", ");
 			return { ok: false, error: `No widget named '${name}'. Widgets: ${names}` };
 		}
 		if (visible) {
 			// If it lives on another page, go there so the user can actually see it.
-			const pageIndex = this.config.pages.findIndex((p) => p.includes(found[0].name));
-			if (pageIndex >= 0 && pageIndex !== this.page) this.showPage(pageIndex);
+			const pageIndexes = found.map((m) => this.pageOf(m));
+			if (!pageIndexes.includes(-1) && !pageIndexes.includes(this.page)) this.showPage(pageIndexes[0]);
 		}
 		for (const m of found) {
 			const lock = { lockString: `${this.identifier}_voice` };
@@ -168,20 +198,19 @@ Module.register("MMM-MirrorBridge", {
 		const pages = this.config.pages;
 		if (!pages.length) return { ok: false, error: "No pages are configured." };
 		this.page = ((index % pages.length) + pages.length) % pages.length;
-		const paged = new Set(pages.flat());
 		const lock = { lockString: `${this.identifier}_page` };
 		for (const m of this.otherModules()) {
-			if (!paged.has(m.name)) continue;
-			if (pages[this.page].includes(m.name)) m.show(this.config.animationMs, () => this.reportModules(), lock);
+			if (this.pageOf(m) < 0) continue;
+			if (this.isOnPage(m, pages[this.page])) m.show(this.config.animationMs, () => this.reportModules(), lock);
 			else m.hide(this.config.animationMs, () => this.reportModules(), lock);
 		}
+		this.renderDots();
 		return { ok: true, data: { page: this.page + 1, of: pages.length } };
 	},
 
 	reportModules () {
-		const pages = this.config.pages;
 		this.sendSocketNotification("MODULES", this.otherModules().map((m) => {
-			const page = pages.findIndex((p) => p.includes(m.name));
+			const page = this.pageOf(m);
 			return { name: m.name, header: m.data.header || null, visible: !m.hidden,
 				page: page >= 0 ? page + 1 : null };
 		}));

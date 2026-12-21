@@ -1,0 +1,104 @@
+/* The mirror's MagicMirror² config: which widgets exist, where they sit, and
+ * which page they are on. Start it with magicmirror/scripts/start.ps1 (Windows),
+ * or see magicmirror/README.md for the Raspberry Pi.
+ *
+ * This file runs in Node on the server side, so it can read process.env.
+ * Private values go in config.env next to this file (git ignores it). Anything
+ * named SECRET_... stays on the server and is never sent to the browser.
+ */
+
+// Troy, NY. Keep in step with [location] in services/voice/config.toml.
+const location = { lat: 42.7284, lon: -73.6918 };
+
+const windows = process.platform === "win32";
+// Windowed = a small preview for a laptop. The page still lays itself out as
+// 1080x1920 (the mirror's size), just drawn at 40%.
+const windowed = process.env.MIRROR_WINDOWED === "1";
+
+const weather = (type, position, extra) => ({
+	module: "weather",
+	position,
+	...extra,
+	config: { weatherProvider: "openmeteo", type, ...location, roundTemp: true, fade: false,
+		appendLocationNameToHeader: false, ...extra.config }
+});
+
+// Your own calendar if config.env has one, otherwise US holidays.
+const calendars = process.env.SECRET_CALENDAR_URL
+	? [{ symbol: "calendar", url: "${SECRET_CALENDAR_URL}", fetchInterval: 5 * 60 * 1000 }]
+	: [{ symbol: "calendar-check", url: "https://ics.calendarlabs.com/76/mm3137/US_Holidays.ics",
+		fetchInterval: 24 * 60 * 60 * 1000 }];
+
+const config = {
+	address: "127.0.0.1",   // only this machine can open the page (Spotify sign-in needs the number)
+	port: 8080,
+	language: "en",
+	locale: "en-US",
+	timeFormat: 12,
+	units: "imperial",
+	customCss: "modules/mirror-theme/mirror.css",
+
+	zoom: windowed ? 0.4 : 1,
+	electronOptions: windowed
+		? { width: 432, height: 768, x: 40, y: 20, useContentSize: true, fullscreen: false, frame: true, transparent: false, autoHideMenuBar: true }
+		: {},
+
+	modules: [
+		{ module: "alert" },
+
+		/* ---- on every page ---- */
+		{ module: "clock", position: "top_left",
+			config: { displaySeconds: false, dateFormat: "dddd, MMMM D" } },
+		weather("current", "top_right", { classes: "current-weather", header: "Weather",
+			config: { showWindDirection: false } }),
+
+		/* ---- page 1: home ---- */
+		{ module: "calendar", position: "top_left", header: "Calendar",
+			config: { calendars, excludedEvents: ["US Holidays in your calendar"], maximumEntries: 6, maxTitleLength: 24, wrapEvents: true, maxTitleLines: 2,
+				fade: false, timeFormat: "relative", getRelative: 6, urgency: 2 } },
+		weather("forecast", "top_right", { classes: "forecast", header: "Forecast",
+			config: { maxNumberOfDays: 5, showPrecipitationProbability: true } }),
+		{ module: "compliments", position: "lower_third",
+			config: {
+				updateInterval: 5 * 60 * 1000,
+				compliments: {
+					anytime: ["Looking good.", "You've got this."],
+					morning: ["Good morning, Keegan.", "Make today count."],
+					afternoon: ["Good afternoon, Keegan.", "Keep it going."],
+					evening: ["Good evening, Keegan.", "Nice work today."]
+				}
+			} },
+
+		/* ---- page 2: today ---- */
+		{ module: "newsfeed", position: "top_left", header: "News",
+			config: {
+				feeds: [
+					{ title: "New York Times", url: "https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml" },
+					{ title: "BBC World", url: "https://feeds.bbci.co.uk/news/world/rss.xml" }
+				],
+				showAsList: true, maxNewsItems: 6, updateInterval: 60 * 1000
+			} },
+		weather("hourly", "top_right", { classes: "hourly", header: "Next hours",
+			config: { maxEntries: 8, showPrecipitationProbability: true } }),
+
+		/* ---- every page: Spotify, hidden while nothing plays ---- */
+		{ module: "MMM-MirrorMusic", position: "bottom_left",
+			config: { clientId: process.env.SPOTIFY_CLIENT_ID || "" } },
+
+		/* ---- overlays: voice ring, captions, hand cursor, volume, timers, page dots ---- */
+		{ module: "MMM-MirrorBridge", position: "fullscreen_above",
+			config: {
+				port: 8765,
+				// Module names or `classes` from above. Anything not listed is on every page.
+				pages: [
+					["calendar", "forecast", "compliments"],
+					["newsfeed", "hourly"]
+				],
+				// Windows has no pactl, so the volume bar moves but the PC's volume doesn't.
+				...(windows ? { volumeCommand: [], getVolumeCommand: [] } : {})
+			} }
+	]
+};
+
+/*************** DO NOT EDIT THE LINE BELOW ***************/
+if (typeof module !== "undefined") { module.exports = config; }

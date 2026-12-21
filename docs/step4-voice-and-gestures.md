@@ -43,8 +43,8 @@ change is sent to the mirror so the ring at the bottom of the screen pulses whil
 listening, spins while thinking, and throbs while speaking.
 
 ### How Claude controls the mirror (tool use)
-[tools.py](../services/voice/tools.py) describes ten tools to Claude: time, weather,
-volume, widgets, pages and timers. Each has a name, a description and a JSON schema.
+[tools.py](../services/voice/tools.py) describes thirteen tools to Claude: time, weather,
+volume, widgets, pages, timers and music. Each has a name, a description and a JSON schema.
 When you say *"turn it down a bit"*:
 
 1. We send your words, the tool list and the conversation so far.
@@ -70,8 +70,7 @@ Some choices worth knowing about:
 ### Adding a tool
 Write a method in `MirrorTools`, add its schema to `schemas()`, and add it to the
 dispatch table in `run()`. If the mirror needs to react, add a message type to
-`MMM-MirrorBridge.js` → `handle()`. Good next tools: music control (once Step 3
-picks a music module), "move the clock to the top right", and reminders.
+`MMM-MirrorBridge.js` → `handle()`. Good next tools: "move the clock to the top right", and reminders.
 
 ## Gesture control
 
