@@ -69,8 +69,16 @@ question that doesn't name another place), always call get_weather: it has the l
 forecast. Use Google Search only for weather somewhere else. Use get_time for the current \
 date or time, but don't call it for things that don't need it, like setting a timer.
 
-If you only hear background noise, or speech that clearly isn't meant for you, stay silent.\
+If you only hear background noise, or speech that clearly isn't meant for you, stay silent.
+
+Messages that start with "MIRROR NOTICE" come from the mirror itself, not the user (for \
+example a timer going off). Always say them out loud right away, in one short sentence.\
 """
+
+
+def mid_conversation_notice(text: str) -> str:
+    """How a timer alert is put to Gemini when a conversation is already open."""
+    return f'MIRROR NOTICE: say this to the user now: "{text}"'
 
 ANNOUNCE_PROMPT = ("You are the voice of a smart mirror. Read the user's message aloud "
                    "exactly as written. Say nothing else.")
@@ -332,7 +340,8 @@ class GeminiLiveAssistant:
                 log.info("Gemini Live session open (%.2fs).", time.monotonic() - start)
                 tasks = [asyncio.create_task(send_audio(session)),
                          asyncio.create_task(self._receive(session)),
-                         asyncio.create_task(watchdog(start))]
+                         asyncio.create_task(watchdog(start)),
+                         asyncio.create_task(self._deliver_announcements(session))]
                 done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
                 for t in done:
                     if t.exception():
@@ -461,6 +470,25 @@ class GeminiLiveAssistant:
         self._last_activity = time.monotonic()
 
     # ------------------------------------------------------- announcements
+
+    async def _deliver_announcements(self, session, poll_s: float = 0.2) -> None:
+        """During a conversation: hand timer alerts to Gemini as soon as they fire, so
+        they're said now (and Gemini knows the timer went off) instead of after the
+        conversation ends. Waits for the mirror to finish its current sentence first.
+        Realtime text, not send_client_content: the SDK warns against mixing that with
+        streamed audio."""
+        while True:
+            await asyncio.sleep(poll_s)
+            if self.announcements.empty() or (self.player and self.player.busy(self.s.echo_tail_s)):
+                continue
+            text = self.announcements.get_nowait()
+            log.info("Announcing during the conversation: %s", text)
+            self._last_activity = time.monotonic()   # don't let the conversation close on it
+            try:
+                await session.send_realtime_input(text=mid_conversation_notice(text))
+            except Exception:
+                self.announcements.put(text)   # the session broke: say it once we're idle instead
+                raise
 
     def _speak_announcements(self) -> None:
         while not self.announcements.empty():

@@ -107,6 +107,7 @@ class VoiceAssistant:
             if not text:
                 break
             self._handle_text(text, speak=True)
+            self._speak_announcements()   # a timer that went off mid-conversation: say it now
             if self.s.followup_s <= 0:
                 break
             no_speech_timeout = self.s.followup_s

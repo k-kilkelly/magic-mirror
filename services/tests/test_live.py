@@ -182,3 +182,61 @@ def test_interruption_stops_playback():
     except ConnectionError:
         pass
     assert player.cleared == 1
+
+
+class RealtimeSession:
+    def __init__(self, fail=False):
+        self.texts, self.fail = [], fail
+
+    async def send_realtime_input(self, *, text):
+        if self.fail:
+            raise ConnectionError("session closed")
+        self.texts.append(text)
+
+
+class BusyPlayer(FakePlayer):
+    """Says it's speaking for the first `n` checks."""
+
+    def __init__(self, n):
+        super().__init__()
+        self.n = n
+
+    def busy(self, tail_s=0.0):
+        self.n -= 1
+        return self.n >= 0
+
+
+async def run_for(coro, seconds):
+    task = asyncio.create_task(coro)
+    await asyncio.sleep(seconds)
+    task.cancel()
+    return await asyncio.gather(task, return_exceptions=True)
+
+
+def test_timer_is_announced_during_an_open_conversation():
+    a = make_assistant(player=FakePlayer())
+    session = RealtimeSession()
+    a.announce("Your timer is done.")
+    asyncio.run(run_for(a._deliver_announcements(session, poll_s=0.01), 0.1))
+    assert session.texts == ['MIRROR NOTICE: say this to the user now: "Your timer is done."']
+    assert a.announcements.empty()
+    assert "MIRROR NOTICE" in a.system_prompt
+
+
+def test_announcement_waits_for_the_mirror_to_stop_talking():
+    a = make_assistant(player=BusyPlayer(1000))
+    session = RealtimeSession()
+    a.announce("Your timer is done.")
+    asyncio.run(run_for(a._deliver_announcements(session, poll_s=0.01), 0.1))
+    assert session.texts == []                     # still speaking: not cut off
+    a.player.n = 2
+    asyncio.run(run_for(a._deliver_announcements(session, poll_s=0.01), 0.1))
+    assert len(session.texts) == 1
+
+
+def test_announcement_survives_a_broken_session():
+    a = make_assistant(player=FakePlayer())
+    a.announce("Your timer is done.")
+    (result,) = asyncio.run(run_for(a._deliver_announcements(RealtimeSession(fail=True), poll_s=0.01), 0.1))
+    assert isinstance(result, ConnectionError)
+    assert a.announcements.get_nowait() == "Your timer is done."   # said after the conversation instead
