@@ -1,12 +1,15 @@
 # Start the mirror on Windows, in a small portrait preview window.
 #   .\magicmirror\scripts\start.ps1               preview window
 #   .\magicmirror\scripts\start.ps1 -FullScreen   whole screen (Alt+F4 quits)
+#   .\magicmirror\scripts\start.ps1 -Weather snow  try a weather background, whatever it's doing outside
 #
 # MagicMirror itself lives outside this repo (default: ~\MagicMirror). This script
 # links our modules and theme into it, then points it at our config.
 param(
 	[string]$MagicMirror = (Join-Path $HOME "MagicMirror"),
 	[switch]$FullScreen,
+	[ValidateSet("", "sun", "stars", "partly", "partly-night", "clouds", "fog", "drizzle", "rain", "storm", "rain-night", "snow-night", "light-snow", "snow", "blizzard")]
+	[string]$Weather = "",
 	[int]$DebugPort = 0
 )
 $ErrorActionPreference = "Stop"
@@ -30,6 +33,7 @@ foreach ($name in $links.Keys) {
 
 $env:MM_CONFIG_FILE = "mirror-config/config.js"
 $env:MIRROR_WINDOWED = if ($FullScreen) { "0" } else { "1" }
+$env:MIRROR_WEATHER = $Weather
 $electronArgs = @("--require", (Join-Path $PSScriptRoot "quit-on-close.js"), "js/electron.js")
 if ($DebugPort) { $electronArgs += "--remote-debugging-port=$DebugPort" }
 Push-Location $MagicMirror

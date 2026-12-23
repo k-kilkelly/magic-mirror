@@ -29,6 +29,20 @@ The preview is laid out as the mirror's 1080x1920 portrait screen, drawn at 40%.
 Start the [voice and gesture services](../services/README.md) in other terminals and
 they connect to it. Don't run `fake_mirror` at the same time: both use port 8765.
 
+## Weather background
+Turning gestures on wakes the mirror, and the background fades in to match the weather outside:
+snow that piles up along the bottom, rain that sticks to the glass and runs down, lightning, fog,
+clouds, sun or stars. At night the moon is out too, in tonight's real phase, and dimmer when it's
+cloudy, raining or snowing. It shows all night, even when the real one is below the horizon. The background fades back to plain mirror 5 minutes after gestures go off
+(`awakeMinutes` in the MMM-MirrorBridge config).
+
+To see one without waiting for the weather, or gestures:
+```powershell
+powershell -ExecutionPolicy Bypass -File magicmirror\scripts\start.ps1 -Weather snow
+```
+Others: `light-snow`, `blizzard`, `drizzle`, `rain`, `storm`, `fog`, `clouds`, `partly`,
+`partly-night`, `sun`, `stars`, `rain-night`, `snow-night`.
+
 ## Your calendar
 Until you add one, the calendar shows US holidays.
 1. Copy `config/config.env.example` to `config/config.env`. Git ignores that file.

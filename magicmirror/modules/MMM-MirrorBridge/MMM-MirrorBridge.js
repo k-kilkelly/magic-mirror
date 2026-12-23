@@ -39,6 +39,7 @@ Module.register("MMM-MirrorBridge", {
 		greeting: "compliments",  // module that appears when gestures are first turned on...
 		greetingMs: 5000,         // ...for this long...
 		greetingGapMinutes: 30,   // ...and not again until gestures have been off for this long
+		awakeMinutes: 5,          // the mirror stays awake this long after gestures go off
 		animationMs: 400,
 		// Linux/PipeWire defaults (Raspberry Pi OS). Set both to [] to disable (e.g. on Windows).
 		volumeCommand: ["pactl", "set-sink-volume", "@DEFAULT_SINK@", "{level}%"],
@@ -347,6 +348,7 @@ Module.register("MMM-MirrorBridge", {
 			const gap = Date.now() - (this.lastUnlocked ?? -Infinity);
 			if (gap >= this.config.greetingGapMinutes * 60 * 1000) this.showGreeting();
 			this.lastUnlocked = Date.now();
+			this.wake();
 		}
 		this.lockEl.className = `bridge-lock state-${state}`;
 		this.lockText.textContent = "Keep both palms up";
@@ -356,6 +358,18 @@ Module.register("MMM-MirrorBridge", {
 		if (state !== "locked") this.lockTimer = setTimeout(() => {
 			this.lockEl.className = "bridge-lock";
 		}, 3000);
+	},
+
+	// Turning gestures on wakes the mirror. Other modules hear MIRROR_AWAKE (MMM-MirrorWeather
+	// draws its background while awake).
+	wake () {
+		if (!this.awake) this.sendNotification("MIRROR_AWAKE", { awake: true });
+		this.awake = true;
+		clearTimeout(this.sleepTimer);
+		this.sleepTimer = setTimeout(() => {
+			this.awake = false;
+			this.sendNotification("MIRROR_AWAKE", { awake: false });
+		}, this.config.awakeMinutes * 60 * 1000);
 	},
 
 	greetingModule () {

@@ -24,6 +24,7 @@ Add it to `config/config.js` with `position: "fullscreen_above"`. See
 | `showCursor` | `true` | Show the hand cursor |
 | `greeting`, `greetingMs` | `"compliments"`, `5000` | Module that appears when gestures are first turned on, and how long it stays |
 | `greetingGapMinutes` | `30` | Gestures must have been off this long before the greeting appears again |
+| `awakeMinutes` | `5` | How long the mirror stays awake (weather background on) after gestures go off |
 | `multiClickMs` | `1800` | Quick pinches this close together all go to the widget the first one hit |
 | `minScale`, `maxScale` | `0.5`, `3` | Smallest and largest size when resizing with two hands |
 | `transcriptSeconds` | `8` | How long captions stay up |
@@ -53,8 +54,9 @@ JSON over WebSocket. A message with an `id` gets a reply:
 | `gesture.swipe` | `direction`: left / right | gestures | change page |
 | `gesture.click` | `x`, `y` | gestures | click what is under the hand (quick pinch) |
 
-It also sends MagicMirror notifications other modules can use: `VOICE_STATE` and
-`GESTURE`.
+It also sends MagicMirror notifications other modules can use: `VOICE_STATE`,
+`GESTURE`, and `MIRROR_AWAKE` (`{awake}`) when turning gestures on wakes the mirror and when it goes
+back to sleep.
 
 Widget positions and sizes are saved in the browser's localStorage, keyed by module
 id. Clear them in the dev console with `localStorage.removeItem("MMM-MirrorBridge.offsets")`.

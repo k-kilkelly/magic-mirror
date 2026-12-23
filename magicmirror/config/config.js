@@ -103,7 +103,10 @@ const config = {
 		/* Add new widgets at the END of this list. Where you've moved and resized widgets is
 		   saved by their number in it, so adding one higher up would mix up your layout. */
 		{ module: "MMM-MirrorCalendar" },   // click the calendar: next 7 days or today
-		{ module: "MMM-MirrorReminders", position: "top_right", header: "Reminders" }   // page 1
+		{ module: "MMM-MirrorReminders", position: "top_right", header: "Reminders" },   // page 1
+		// The background, on every page while the mirror is awake: snow, rain, stars and so on.
+		{ module: "MMM-MirrorWeather", position: "fullscreen_below",
+			config: { ...location, preview: process.env.MIRROR_WEATHER || "" } }
 	]
 };
 
