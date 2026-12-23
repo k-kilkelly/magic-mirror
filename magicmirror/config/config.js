@@ -58,14 +58,16 @@ const config = {
 				fade: false, timeFormat: "relative", getRelative: 6, urgency: 2 } },
 		weather("forecast", "top_right", { classes: "forecast", header: "Forecast",
 			config: { maxNumberOfDays: 5, showPrecipitationProbability: true } }),
+		// The greeting. MMM-MirrorBridge shows it for a few seconds, on any page, when gestures are
+		// first turned on, and updates it then to suit the time of day (so its own timer is set to a day).
 		{ module: "compliments", position: "lower_third",
 			config: {
-				updateInterval: 5 * 60 * 1000,
+				updateInterval: 24 * 60 * 60 * 1000,
 				compliments: {
-					anytime: ["Looking good.", "You've got this."],
-					morning: ["Good morning, Keegan.", "Make today count."],
-					afternoon: ["Good afternoon, Keegan.", "Keep it going."],
-					evening: ["Good evening, Keegan.", "Nice work today."]
+					anytime: [],
+					morning: ["Good morning, Keegan."],
+					afternoon: ["Good afternoon, Keegan."],
+					evening: ["Good evening, Keegan."]
 				}
 			} },
 
@@ -81,7 +83,7 @@ const config = {
 		weather("hourly", "top_right", { classes: "hourly", header: "Next hours",
 			config: { maxEntries: 8, showPrecipitationProbability: true } }),
 
-		/* ---- every page: Spotify, hidden while nothing plays ---- */
+		/* ---- page 1: Spotify, hidden while nothing plays ---- */
 		{ module: "MMM-MirrorMusic", position: "bottom_left",
 			config: { clientId: process.env.SPOTIFY_CLIENT_ID || "" } },
 
@@ -91,7 +93,7 @@ const config = {
 				port: 8765,
 				// Module names or `classes` from above. Anything not listed is on every page.
 				pages: [
-					["calendar", "forecast", "compliments", "MMM-MirrorReminders"],
+					["calendar", "forecast", "MMM-MirrorMusic", "MMM-MirrorReminders"],
 					["newsfeed", "hourly"]
 				],
 				// Windows has no pactl, so the volume bar moves but the PC's volume doesn't.

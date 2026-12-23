@@ -22,7 +22,8 @@ Add it to `config/config.js` with `position: "fullscreen_above"`. See
 | `volumeDegrees` | `180` | How far to turn a held pinch to go from 0 to 100 |
 | `turnStart`, `moveStart` | `15`, `0.06` | Degrees, or fraction of the screen, before a held pinch counts as turning or moving |
 | `showCursor` | `true` | Show the hand cursor |
-| `gesturesOnText`, `gesturesOnMs` | `"Gestures on"`, `1000` | Message when gestures unlock, and how long it stays |
+| `greeting`, `greetingMs` | `"compliments"`, `5000` | Module that appears when gestures are first turned on, and how long it stays |
+| `greetingGapMinutes` | `30` | Gestures must have been off this long before the greeting appears again |
 | `multiClickMs` | `1800` | Quick pinches this close together all go to the widget the first one hit |
 | `minScale`, `maxScale` | `0.5`, `3` | Smallest and largest size when resizing with two hands |
 | `transcriptSeconds` | `8` | How long captions stay up |
@@ -45,7 +46,7 @@ JSON over WebSocket. A message with an `id` gets a reply:
 | `timer.start` | `seconds`, `label` | voice | countdown on screen |
 | `music.command` | `action`: play / pause / toggle / next / previous / now / search, `query`, `kind` (search only) | voice | controls Spotify through MMM-MirrorMusic; reply: what's playing, for now and search |
 | `reminders.command` | `action`: list / add / finish, `text` | voice | reads or changes the list in MMM-MirrorReminders |
-| `gesture.lock` | `state`: locked / arming / unlocked, `progress` (0..1) | gestures | countdown bar, then "Gestures on" for a second in place of the greeting |
+| `gesture.lock` | `state`: locked / arming / unlocked, `progress` (0..1) | gestures | countdown bar, then the greeting for a few seconds if gestures have been off for a while |
 | `gesture.pointer` | `x`, `y` (0..1), `visible`, `hand` (0 = in charge, 1 = the other) | gestures | cursor |
 | `gesture.pinch_start` / `pinch_move` / `pinch_end` | `x`, `y`, `angle` (move only: degrees turned, clockwise > 0) | gestures | move: drag a widget; turn: volume |
 | `gesture.resize_start` / `resize_move` / `resize_end` | `x`, `y`, `x2`, `y2`, `spread` (how far apart the hands are) | gestures | resize the widget between the hands |

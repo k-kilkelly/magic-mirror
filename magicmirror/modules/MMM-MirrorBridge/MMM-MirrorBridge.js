@@ -36,8 +36,9 @@ Module.register("MMM-MirrorBridge", {
 		minScale: 0.5,            // how far two hands can shrink or grow a widget
 		maxScale: 3,
 		transcriptSeconds: 8,
-		gesturesOnText: "Gestures on",   // shown in place of the greeting when gestures unlock
-		gesturesOnMs: 1000,
+		greeting: "compliments",  // module that appears when gestures are first turned on...
+		greetingMs: 5000,         // ...for this long...
+		greetingGapMinutes: 30,   // ...and not again until gestures have been off for this long
 		animationMs: 400,
 		// Linux/PipeWire defaults (Raspberry Pi OS). Set both to [] to disable (e.g. on Windows).
 		volumeCommand: ["pactl", "set-sink-volume", "@DEFAULT_SINK@", "{level}%"],
@@ -73,7 +74,6 @@ Module.register("MMM-MirrorBridge", {
 		this.caption = el("bridge-caption");
 		this.cursorEl = el("bridge-cursor");
 		this.cursorEl2 = el("bridge-cursor second");
-		this.welcomeEl = el("bridge-welcome");
 		this.lockEl = el("bridge-lock");
 		this.lockText = el("bridge-lock-text", this.lockEl);
 		this.lockFill = el("bridge-lock-fill", el("bridge-lock-bar", this.lockEl));
@@ -90,6 +90,7 @@ Module.register("MMM-MirrorBridge", {
 	notificationReceived (notification) {
 		if (notification === "DOM_OBJECTS_CREATED") {
 			this.applyOffsets();
+			this.hideGreeting(0);
 			this.showPage(0);
 			this.reportModules();
 		}
@@ -211,6 +212,11 @@ Module.register("MMM-MirrorBridge", {
 			if (!pageIndexes.includes(-1) && !pageIndexes.includes(this.page)) this.showPage(pageIndexes[0]);
 		}
 		for (const m of found) {
+			if (m.name === this.config.greeting) {
+				if (visible) this.showGreeting();
+				else this.hideGreeting();
+				continue;
+			}
 			const lock = { lockString: `${this.identifier}_voice` };
 			if (visible) m.show(this.config.animationMs, () => this.reportModules(), lock);
 			else m.hide(this.config.animationMs, () => this.reportModules(), lock);
@@ -336,8 +342,12 @@ Module.register("MMM-MirrorBridge", {
 
 	// Gestures are off until both palms are held up (services/gestures/lock.py decides).
 	showLock ({ state, progress }) {
-		if (state === "unlocked" && this.lockState !== "unlocked") this.showWelcome();
-		this.lockState = state;
+		if (state === "unlocked") {
+			// This repeats while gestures are on, so the gap is counted from when they went off.
+			const gap = Date.now() - (this.lastUnlocked ?? -Infinity);
+			if (gap >= this.config.greetingGapMinutes * 60 * 1000) this.showGreeting();
+			this.lastUnlocked = Date.now();
+		}
 		this.lockEl.className = `bridge-lock state-${state}`;
 		this.lockText.textContent = "Keep both palms up";
 		this.lockFill.style.width = `${progress * 100}%`;
@@ -345,25 +355,26 @@ Module.register("MMM-MirrorBridge", {
 		clearTimeout(this.lockTimer);
 		if (state !== "locked") this.lockTimer = setTimeout(() => {
 			this.lockEl.className = "bridge-lock";
-			this.lockState = "locked";
 		}, 3000);
 	},
 
-	// Say so where the greeting is (on any page), then give the greeting its place back.
-	showWelcome () {
-		const greeting = document.querySelector(".module.compliments");
-		const rect = greeting && !greeting.classList.contains("hidden") && greeting.getBoundingClientRect();
-		const spot = rect && rect.height ? rect : null;
-		this.welcomeEl.style.left = spot ? `${spot.left + spot.width / 2}px` : "50%";
-		this.welcomeEl.style.top = spot ? `${spot.top + spot.height / 2}px` : "65%";
-		this.welcomeEl.textContent = this.config.gesturesOnText;
-		this.welcomeEl.classList.add("visible");
-		if (greeting) greeting.classList.add("bridge-muted");
-		clearTimeout(this.welcomeTimer);
-		this.welcomeTimer = setTimeout(() => {
-			this.welcomeEl.classList.remove("visible");
-			if (greeting) greeting.classList.remove("bridge-muted");
-		}, this.config.gesturesOnMs);
+	greetingModule () {
+		return this.otherModules().find((m) => m.name === this.config.greeting);
+	},
+
+	hideGreeting (speed = this.config.animationMs) {
+		clearTimeout(this.greetingTimer);
+		this.greetingModule()?.hide(speed, () => this.reportModules(), { lockString: `${this.identifier}_greeting` });
+	},
+
+	// Show the greeting on whichever page is open, then hide it again.
+	showGreeting () {
+		const greeting = this.greetingModule();
+		if (!greeting) return;
+		greeting.updateDom();   // pick one that suits the time of day now
+		greeting.show(this.config.animationMs, () => this.reportModules(), { lockString: `${this.identifier}_greeting` });
+		clearTimeout(this.greetingTimer);
+		this.greetingTimer = setTimeout(() => this.hideGreeting(), this.config.greetingMs);
 	},
 
 	resizeStart (msg) {

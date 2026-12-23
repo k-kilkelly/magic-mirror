@@ -6,8 +6,8 @@ modules stay here and get linked into it.
 
 | Page | Widgets |
 |---|---|
-| Every page | clock and date, current weather, Spotify (while something is playing) |
-| 1. Home | calendar, 5-day forecast, reminders, greeting |
+| Every page | clock and date, current weather, a greeting for a few seconds when you first turn gestures on |
+| 1. Home | calendar, 5-day forecast, reminders, Spotify (while something is playing) |
 | 2. Today | news headlines, next 8 hours of weather |
 
 Swipe, or say "next page", to switch. The dots at the bottom show where you are.

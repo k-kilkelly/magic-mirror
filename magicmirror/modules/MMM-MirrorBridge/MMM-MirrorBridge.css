@@ -186,18 +186,3 @@
 .bridge-lock.state-arming { opacity: 1; }
 .bridge-lock-bar { height: 4px; margin-top: 6px; border-radius: 2px; background: #555; }
 .bridge-lock-fill { height: 100%; width: 0; border-radius: 2px; background: #fff; transition: width 0.1s linear; }
-
-/* ---- "Gestures on", in place of the greeting ---- */
-.bridge-welcome {
-  position: fixed;
-  transform: translate(-50%, -50%);
-  white-space: nowrap;
-  font-size: 2.2rem;
-  font-weight: 300;
-  line-height: 1.2;
-  color: #fff;
-  opacity: 0;
-  transition: opacity 0.3s;
-}
-.bridge-welcome.visible { opacity: 1; }
-.module.bridge-muted { opacity: 0 !important; }
