@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wardrobe</title>
+<style>
+:root { color-scheme: dark; }
+body { margin: 0 auto; max-width: 1100px; padding: 24px; background: #111; color: #eee; font: 16px/1.5 system-ui, sans-serif; }
+h1 { margin: 0 0 4px; } h2 { margin: 40px 0 8px; }
+p { margin: 0 0 14px; color: #bbb; }
+button, select, input { font: inherit; padding: 8px 12px; border: 1px solid #666; border-radius: 8px; background: #222; color: #eee; box-sizing: border-box; }
+button { cursor: pointer; } button.main { background: #eee; color: #111; }
+button:disabled { opacity: 0.4; cursor: default; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+#drop { padding: 24px; border: 2px dashed #666; border-radius: 14px; } #drop.over { border-color: #fff; background: #1c1c1c; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 16px; }
+.card { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 2px solid #333; border-radius: 14px; }
+.card.picked { border-color: #7cc4ff; }
+.card input:not([type=checkbox]), .card select { width: 100%; }
+.pic { height: 180px; padding: 0; border: 0; background: #000; overflow: hidden; }
+.pic img { width: 100%; height: 100%; object-fit: contain; display: block; }
+#builder { position: sticky; top: 0; z-index: 1; padding: 12px 0; background: #111; }
+#status { min-height: 24px; color: #ffd479; }
+</style>
+</head>
+<body>
+<h1>Wardrobe</h1>
+<p>What you add here shows up on the mirror's wardrobe page right away.</p>
+
+<div id="drop">
+	<div class="row">
+		<label>Add photos as <select id="category"></select></label>
+		<button class="main" id="choose">Choose photos</button>
+		<span>or drop them here, one photo per piece of clothing</span>
+		<input type="file" id="files" accept="image/*" multiple hidden>
+	</div>
+</div>
+<div id="status" role="status"></div>
+
+<h2>Clothes</h2>
+<p>Click pictures to pick them for an outfit. Changes save by themselves. The mirror guesses how warm things are from their names; correct it if it's wrong.</p>
+<div id="builder" class="row">
+	<input id="outfitName" placeholder="Outfit name" aria-label="Outfit name" maxlength="60">
+	<button class="main" id="saveOutfit"></button>
+	<button id="clear">Clear</button>
+</div>
+<div id="items" class="grid"></div>
+
+<h2>Outfits</h2>
+<div id="outfits" class="grid"></div>
+<input type="file" id="replace" accept="image/*" hidden>
+
+<script src="/modules/MMM-MirrorWardrobe/suggest.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const base = "/MMM-MirrorWardrobe";
+let data = { items: [], outfits: [], categories: [] };
+let picked = [];       // item ids, in the order they were clicked
+let editing = null;    // id of the outfit being changed
+let replacing = null;  // id of the item getting a new photo
+
+const say = (text) => { $("status").textContent = text; };
+
+async function api (method, path, body) {
+	const res = await fetch(base + path, method === "GET" ? {}
+		: { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+	const reply = await res.json().catch(() => ({}));
+	if (!res.ok) throw new Error(reply.error || `The mirror answered with error ${res.status}.`);
+	return reply;
+}
+
+async function run (work, done = "") {
+	try {
+		await work();
+		say(done);
+	} catch (err) {
+		say(err.message === "Failed to fetch" ? "Can't reach the mirror. Is it running?" : err.message);
+	}
+	await load();
+}
+
+async function load () {
+	try { data = await api("GET", "/data"); } catch (err) { say(err.message); return; }
+	picked = picked.filter((id) => data.items.some((i) => i.id === id));
+	if (editing && !data.outfits.some((o) => o.id === editing)) editing = null;
+	draw();
+}
+
+// Phone photos are huge. 1200 pixels is plenty for the mirror, and WebP keeps see-through backgrounds.
+async function shrink (file) {
+	let image;
+	try { image = await createImageBitmap(file); } catch {
+		throw new Error(`Can't open ${file.name}. If it's an iPhone HEIC photo, save it as a JPEG first.`);
+	}
+	const scale = Math.min(1, 1200 / Math.max(image.width, image.height));
+	const canvas = document.createElement("canvas");
+	canvas.width = Math.max(1, Math.round(image.width * scale));
+	canvas.height = Math.max(1, Math.round(image.height * scale));
+	canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+	return canvas.toDataURL("image/webp", 0.85);
+}
+
+async function addPhotos (files) {
+	const category = $("category").value;
+	const problems = [];
+	let added = 0;
+	for (const file of files) {
+		say(`Adding ${added + problems.length + 1} of ${files.length}...`);
+		try {
+			const name = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim() || category;
+			await api("POST", "/items", { name, category, photo: await shrink(file) });
+			added++;
+		} catch (err) { problems.push(err.message); }
+	}
+	await load();
+	say([`Added ${added}.`, ...problems].join(" "));
+}
+
+function make (tag, props, ...children) {
+	const e = Object.assign(document.createElement(tag), props);
+	e.append(...children);
+	return e;
+}
+
+function pictureOf (item) {
+	return item.photo ? make("img", { src: `${base}/photos/${item.photo}`, alt: item.name }) : "No photo";
+}
+
+function draw () {
+	const keep = $("category").value;
+	$("category").replaceChildren(...data.categories.map((c) => make("option", { textContent: c })));
+	if (keep) $("category").value = keep;
+	$("saveOutfit").textContent = `${editing ? "Update" : "Save"} outfit (${picked.length} picked)`;
+	$("saveOutfit").disabled = !picked.length;
+
+	$("items").replaceChildren(...data.items.map((item) => {
+		const pic = make("button", { className: "pic", title: "Pick for an outfit", onclick: () => {
+			picked = picked.includes(item.id) ? picked.filter((i) => i !== item.id) : [...picked, item.id];
+			draw();
+		} }, pictureOf(item));
+		pic.setAttribute("aria-pressed", picked.includes(item.id));
+		const name = make("input", { value: item.name, maxLength: 60, ariaLabel: "Name",
+			onchange: () => run(() => api("PUT", `/items/${item.id}`, { name: name.value }), "Saved.") });
+		const category = make("select", { ariaLabel: "Category",
+			onchange: () => run(() => api("PUT", `/items/${item.id}`, { category: category.value }), "Saved.") },
+		...data.categories.map((c) => make("option", { textContent: c })));
+		category.value = item.category;
+		const warmth = make("select", { ariaLabel: "How warm it is",
+			onchange: () => run(() => api("PUT", `/items/${item.id}`, { warmth: Number(warmth.value) || null }), "Saved.") },
+		make("option", { value: "", textContent: `Auto: ${WARMTH[warmthOf({ ...item, warmth: null })].toLowerCase()}` }),
+		...Object.entries(WARMTH).map(([value, textContent]) => make("option", { value, textContent })));
+		warmth.value = item.warmth || "";
+		const wet = make("input", { type: "checkbox", checked: wetOk(item),
+			onchange: () => run(() => api("PUT", `/items/${item.id}`, { wet: wet.checked }), "Saved.") });
+		const extras = [warmth];
+		if (["Layers", "Shoes"].includes(item.category)) extras.push(make("label", {}, wet, " Good in rain"));
+		return make("div", { className: `card${picked.includes(item.id) ? " picked" : ""}` }, pic, name, category, ...extras,
+			make("div", { className: "row" },
+				make("button", { textContent: "New photo", onclick: () => { replacing = item.id; $("replace").click(); } }),
+				make("button", { textContent: "Delete", onclick: () => {
+					if (confirm(`Delete ${item.name}? It also comes out of your outfits.`)) run(() => api("DELETE", `/items/${item.id}`), "Deleted.");
+				} })));
+	}));
+	if (!data.items.length) $("items").textContent = "Nothing yet.";
+
+	$("outfits").replaceChildren(...data.outfits.map((outfit) => {
+		const items = outfit.items.map((id) => data.items.find((i) => i.id === id)).filter(Boolean);
+		return make("div", { className: "card" }, make("strong", { textContent: outfit.name }),
+			make("span", { textContent: items.map((i) => i.name).join(", ") }),
+			make("div", { className: "row" },
+				make("button", { textContent: "Edit", onclick: () => {
+					editing = outfit.id;
+					picked = [...outfit.items];
+					$("outfitName").value = outfit.name;
+					draw();
+					$("builder").scrollIntoView();
+				} }),
+				make("button", { textContent: "Delete", onclick: () => {
+					if (confirm(`Delete the outfit ${outfit.name}? The clothes stay.`)) run(() => api("DELETE", `/outfits/${outfit.id}`), "Deleted.");
+				} })));
+	}));
+	if (!data.outfits.length) $("outfits").textContent = "Nothing yet.";
+}
+
+function clearOutfit () {
+	picked = [];
+	editing = null;
+	$("outfitName").value = "";
+	draw();
+}
+
+$("choose").onclick = () => $("files").click();
+$("files").onchange = async () => {
+	const files = [...$("files").files];
+	$("files").value = "";
+	await addPhotos(files);
+};
+$("replace").onchange = () => {
+	const file = $("replace").files[0];
+	$("replace").value = "";
+	if (file) run(async () => api("PUT", `/items/${replacing}`, { photo: await shrink(file) }), "Saved.");
+};
+$("clear").onclick = clearOutfit;
+$("saveOutfit").onclick = () => run(async () => {
+	await api(editing ? "PUT" : "POST", editing ? `/outfits/${editing}` : "/outfits", { name: $("outfitName").value, items: picked });
+	clearOutfit();
+}, "Outfit saved.");
+// Cover the whole page, so a photo that misses the box doesn't open in place of it.
+document.ondragover = (e) => { e.preventDefault(); $("drop").classList.add("over"); };
+document.ondragleave = () => $("drop").classList.remove("over");
+document.ondrop = (e) => {
+	e.preventDefault();
+	$("drop").classList.remove("over");
+	const files = [...e.dataTransfer.files];
+	if (files.length) addPhotos(files);
+};
+load();
+</script>
+</body>
+</html>

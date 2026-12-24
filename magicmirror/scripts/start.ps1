@@ -34,7 +34,7 @@ foreach ($name in $links.Keys) {
 $env:MM_CONFIG_FILE = "mirror-config/config.js"
 $env:MIRROR_WINDOWED = if ($FullScreen) { "0" } else { "1" }
 $env:MIRROR_WEATHER = $Weather
-$electronArgs = @("--require", (Join-Path $PSScriptRoot "quit-on-close.js"), "js/electron.js")
+$electronArgs = @("--require", (Join-Path $PSScriptRoot "quit-on-close.js"), "js/electron.js", "--autoplay-policy=no-user-gesture-required")   # sound in games
 if ($DebugPort) { $electronArgs += "--remote-debugging-port=$DebugPort" }
 Push-Location $MagicMirror
 try { & $electron @electronArgs | Out-Host } finally { Pop-Location }

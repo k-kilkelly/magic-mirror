@@ -52,7 +52,7 @@ const config = {
 		weather("current", "top_right", { classes: "current-weather", header: "Weather",
 			config: { showWindDirection: false } }),
 
-		/* ---- page 1: home ---- */
+		/* ---- home page ---- */
 		{ module: "calendar", position: "top_left", header: "Calendar",
 			config: { calendars, excludedEvents: ["US Holidays in your calendar"], maximumEntries: 6, maxTitleLength: 24, wrapEvents: true, maxTitleLines: 2,
 				fade: false, timeFormat: "relative", getRelative: 6, urgency: 2 } },
@@ -71,7 +71,7 @@ const config = {
 				}
 			} },
 
-		/* ---- page 2: today ---- */
+		/* ---- today page, right of home ---- */
 		{ module: "newsfeed", position: "top_left", header: "News",
 			config: {
 				feeds: [
@@ -83,7 +83,7 @@ const config = {
 		weather("hourly", "top_right", { classes: "hourly", header: "Next hours",
 			config: { maxEntries: 8, showPrecipitationProbability: true } }),
 
-		/* ---- page 1: Spotify, hidden while nothing plays ---- */
+		/* ---- home page: Spotify, hidden while nothing plays ---- */
 		{ module: "MMM-MirrorMusic", position: "bottom_left",
 			config: { clientId: process.env.SPOTIFY_CLIENT_ID || "" } },
 
@@ -92,10 +92,14 @@ const config = {
 			config: {
 				port: 8765,
 				// Module names or `classes` from above. Anything not listed is on every page.
+				// In order from left to right. startPage is the one it opens on, counting from 0.
 				pages: [
+					["MMM-MirrorWardrobe"],
 					["calendar", "forecast", "MMM-MirrorMusic", "MMM-MirrorReminders"],
-					["newsfeed", "hourly"]
+					["newsfeed", "hourly"],
+					["MMM-MirrorGames"]
 				],
+				startPage: 1,
 				// Windows has no pactl, so the volume bar moves but the PC's volume doesn't.
 				...(windows ? { volumeCommand: [], getVolumeCommand: [] } : {})
 			} },
@@ -103,10 +107,15 @@ const config = {
 		/* Add new widgets at the END of this list. Where you've moved and resized widgets is
 		   saved by their number in it, so adding one higher up would mix up your layout. */
 		{ module: "MMM-MirrorCalendar" },   // click the calendar: next 7 days or today
-		{ module: "MMM-MirrorReminders", position: "top_right", header: "Reminders" },   // page 1
+		{ module: "MMM-MirrorReminders", position: "top_right", header: "Reminders" },   // home page
 		// The background, on every page while the mirror is awake: snow, rain, stars and so on.
 		{ module: "MMM-MirrorWeather", position: "fullscreen_below",
-			config: { ...location, preview: process.env.MIRROR_WEATHER || "" } }
+			config: { ...location, preview: process.env.MIRROR_WEATHER || "" } },
+		// The page to the left of home. Add clothes at http://127.0.0.1:8080/MMM-MirrorWardrobe/
+		{ module: "MMM-MirrorWardrobe", position: "middle_center", header: "Wardrobe",
+			config: { ...location } },
+		// The page to the right of today.
+		{ module: "MMM-MirrorGames", position: "middle_center", header: "Games" }
 	]
 };
 

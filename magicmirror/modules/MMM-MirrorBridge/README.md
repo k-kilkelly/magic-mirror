@@ -18,6 +18,7 @@ Add it to `config/config.js` with `position: "fullscreen_above"`. See
 |---|---|---|
 | `host`, `port` | `127.0.0.1`, `8765` | WebSocket the services connect to (local only) |
 | `pages` | `[]` | Lists of module names or `classes`; swipe or say "next page" to switch. Dots at the bottom show the current page |
+| `startPage` | `0` | Which page to open on, counting from 0 |
 | `swipeLeftIsNext` | `true` | Swipe direction that goes to the next page |
 | `volumeDegrees` | `180` | How far to turn a held pinch to go from 0 to 100 |
 | `turnStart`, `moveStart` | `15`, `0.06` | Degrees, or fraction of the screen, before a held pinch counts as turning or moving |

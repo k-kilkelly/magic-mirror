@@ -12,6 +12,9 @@
  * change the volume, anywhere on screen. Pinch with both hands and move them apart or
  * together to resize the widget between them.
  *
+ * A module that sends "CAPTURE_GESTURES" { on: true } gets every gesture message in its own
+ * gesture() method, and none of the above happens until it sends { on: false }. Games use this.
+ *
  * Other modules can react too: this module re-broadcasts "VOICE_STATE"
  * and "GESTURE" notifications.
  */
@@ -26,6 +29,7 @@ Module.register("MMM-MirrorBridge", {
 		// copies of one module. Modules not listed in any page are always shown.
 		// Example: [["calendar", "forecast"], ["newsfeed", "hourly"], ["MMM-Spotify"]]
 		pages: [],
+		startPage: 0,             // which of them to open on, counting from 0
 		swipeLeftIsNext: true,
 		volumeDegrees: 180,       // turning a pinch this far takes the volume from 0 to 100
 		turnStart: 15,            // degrees before a held pinch counts as turning...
@@ -47,9 +51,10 @@ Module.register("MMM-MirrorBridge", {
 	},
 
 	start () {
-		this.page = 0;
+		this.page = this.config.startPage;
 		this.volume = 50;
 		this.drag = null;
+		this.capture = null;      // the module that has taken over the gestures
 		this.cursor = { x: 0.5, y: 0.5 };
 		this.timers = [];
 		this.offsets = this.loadOffsets();
@@ -88,11 +93,20 @@ Module.register("MMM-MirrorBridge", {
 		return this.root;
 	},
 
-	notificationReceived (notification) {
+	notificationReceived (notification, payload, sender) {
+		if (notification === "CAPTURE_GESTURES") {
+			if (payload.on) {
+				this.pinchEnd();
+				this.resizeEnd();
+				this.capture = sender;
+			} else if (this.capture === sender) {
+				this.capture = null;
+			}
+		}
 		if (notification === "DOM_OBJECTS_CREATED") {
 			this.applyOffsets();
 			this.hideGreeting(0);
-			this.showPage(0);
+			this.showPage(this.config.startPage);
 			this.reportModules();
 		}
 	},
@@ -116,6 +130,7 @@ Module.register("MMM-MirrorBridge", {
 	/* --------------------------------------------------------------- routing */
 
 	handle (msg) {
+		if (this.capture && msg.type.startsWith("gesture.")) return this.passOn(msg);
 		switch (msg.type) {
 			case "voice.state": return this.setVoiceState(msg.state);
 			case "voice.transcript": return this.showCaption(msg.role, msg.text);
@@ -139,6 +154,12 @@ Module.register("MMM-MirrorBridge", {
 			case "gesture.click": return this.click(msg);
 			default: return { ok: false, error: `Unknown message type ${msg.type}` };
 		}
+	},
+
+	passOn (msg) {
+		if (msg.type === "gesture.pointer") this.movePointer(msg);
+		else if (msg.type === "gesture.lock") this.showLock(msg);
+		this.capture.gesture(msg);
 	},
 
 	/* ----------------------------------------------------------------- voice */

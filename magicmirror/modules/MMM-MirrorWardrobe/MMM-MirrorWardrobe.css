@@ -1,0 +1,41 @@
+/* Laid out for the 1080x1920 mirror, between the clock and the page dots. The height is fixed,
+   so the page doesn't jump around as you browse. Buttons are big: a pinch is less exact than a mouse. */
+.module.MMM-MirrorWardrobe { margin-top: 170px; }
+.wardrobe { width: 968px; height: 1380px; margin: 0 auto; text-align: left; font-size: 1rem; line-height: 1.25; color: #ccc; }
+.wardrobe-open .module.compliments { display: none; }
+
+.wardrobe-tabs, .wardrobe-chips, .wardrobe-bar, .wardrobe-pager { display: flex; align-items: center; }
+.wardrobe-tabs { gap: 16px; height: 76px; }
+.wardrobe-tab { flex: 1; padding: 16px 0; text-align: center; font-size: 1.2rem; border-bottom: 3px solid #555; }
+.wardrobe-tab.current { color: #fff; border-color: #fff; }
+.wardrobe-chips { gap: 12px; height: 84px; }
+.wardrobe-chip { padding: 12px 18px; border: 2px solid #777; border-radius: 30px; font-size: 0.85rem; white-space: nowrap; }
+.wardrobe-chip.current { background: #fff; border-color: #fff; color: #000; }
+
+.wardrobe-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+.wardrobe-grid.big { grid-template-columns: repeat(2, 1fr); }
+.wardrobe-card { min-width: 0; }
+.wardrobe-frame { display: grid; gap: 6px; height: 300px; padding: 8px; box-sizing: border-box; border: 2px solid #444; border-radius: 18px; background: #000; overflow: hidden; }
+.wardrobe-frame.of-2 { grid-template-columns: 1fr 1fr; }
+.wardrobe-frame.of-3, .wardrobe-frame.of-4 { grid-template: 1fr 1fr / 1fr 1fr; }
+.wardrobe-frame.of-3 > :first-child { grid-row: span 2; }
+.wardrobe-frame.single { height: 1160px; }
+.wardrobe-frame > * { width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
+.wardrobe-nophoto { display: flex; align-items: center; justify-content: center; text-align: center; font-size: 0.8rem; color: #999; overflow: hidden; }
+.wardrobe-name { height: 44px; line-height: 44px; text-align: center; font-size: 0.85rem; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.wardrobe-pager { justify-content: center; gap: 40px; height: 90px; }
+.wardrobe-turn { width: 110px; height: 72px; line-height: 64px; text-align: center; font-size: 2rem; color: #fff; border: 2px solid #777; border-radius: 36px; box-sizing: border-box; }
+
+.wardrobe-bar { gap: 28px; height: 110px; }
+.wardrobe-back { flex: none; padding: 16px 28px; color: #fff; border: 2px solid #777; border-radius: 36px; }
+.wardrobe-title { min-width: 0; font-size: 1.5rem; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wardrobe-info { margin-top: 18px; max-height: 64px; overflow: hidden; text-align: center; }
+
+.wardrobe-forecast { margin-top: 20px; text-align: center; font-size: 1.1rem; }
+.wardrobe-another { margin-left: auto; }
+.wardrobe-grid.big .wardrobe-frame { height: 500px; }
+
+.wardrobe-empty { padding-top: 160px; text-align: center; font-size: 1.6rem; color: #fff; }
+.wardrobe-hint { margin-top: 28px; font-size: 1rem; color: #ccc; }
+.wardrobe-link { margin-top: 10px; font-size: 1.1rem; }

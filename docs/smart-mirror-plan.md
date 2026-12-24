@@ -10,6 +10,24 @@ Convert a Lululemon Studio Mirror (formerly MIRROR) into a self-built smart mirr
 
 The owner (Keegan) does not have the mirror yet. Software work should be built and tested on a normal monitor + webcam first, so it is ready when the hardware arrives. Explain how each part works along the way: this is a learning project.
 
+## Status (2026-12-23)
+| Step | Status |
+|---|---|
+| 1. Parts list | not started |
+| 2. Hardware conversion | waiting for the mirror |
+| 3. Display and widgets | working on a Windows laptop; Pi setup to do |
+| 4. Voice and gestures | working on a Windows laptop; tuning, and testing on the Pi, to do |
+
+### Next up
+1. Try the wardrobe and games pages with real hands. So far they've only been tested with simulated gestures.
+2. Stop a hand resting at the bottom left from counting as a pinch and resizing widgets. Proposed: ignore pinches that start outside the active area.
+3. Write the parts list (step 1).
+4. Set up the Pi: autostart, screen rotation, night blanking (step 3).
+
+### To decide
+- Whether to add a hybrid voice backend: speech-to-text and simple commands (time, weather, timers, volume, widgets) on the Pi, with only open-ended questions going to Claude or Gemini.
+- Which voice backend to keep as the main one, after comparing Claude and Gemini Live.
+
 ## Key hardware fact (read before buying parts)
 Mirror units ship with different display panels, and the driver board must match the panel:
 - BOE DV430FHM-NN5, 43" (equivalent to HV430FHB-N10)
@@ -26,7 +44,7 @@ Other notes from that guide:
 - Stock speakers can be reused: merge the speaker wires onto the new board's speaker output.
 - A camera behind two-way mirror glass gives a dim, hazy image. Plan for a small clear window in the mirror coating or mount the camera at the frame edge.
 
-## Step 1: Parts list and budget (now)
+## Step 1: Parts list and budget (not started)
 Produce `parts-list.md` with links and approximate prices, split into "buy now" and "buy after the panel is identified":
 - Raspberry Pi 5 (8 GB), active cooler, official 27 W USB-C power supply, microSD or NVMe storage
 - Micro-HDMI to HDMI cable (short, right-angle if possible)
@@ -54,6 +72,17 @@ Done when: the Pi desktop shows on the mirror at 1080p and sound plays through t
 - Set screen rotation (portrait), kiosk mode, autostart on boot (pm2 or systemd), screen blanking schedule.
 - Keep the config in a git repo.
 
+Progress:
+- [x] MagicMirror² running in a preview window on Windows, with the config in this repo
+- [x] Clock, weather, calendar, news, reminders and Spotify
+- [x] Pages, left to right: Wardrobe, Home (opens here), Today, Games
+- [x] Live weather background, with the moon in its real phase at night
+- [x] Wardrobe page: clothes, outfits and a suggestion for the day's weather
+- [x] Games page: Fruit Slice, with Classic and Zen modes
+- [ ] Try the weather background, wardrobe and games with real hands
+- [ ] Raspberry Pi OS and MagicMirror² on the Pi
+- [ ] Portrait rotation, kiosk mode, autostart, night blanking
+
 Done when: the Pi boots straight into MagicMirror² with all widgets working, with no keyboard needed.
 
 ## Step 4: Voice AI and gesture control
@@ -72,18 +101,29 @@ Pipeline: wake word → speech-to-text → LLM → text-to-speech → speakers.
   - Swipe left/right: switch widget pages
   - Pinch-and-drag: move a widget
   - Quick pinch: select (open palm hold in the first version)
+  - Pinch with both hands: resize a widget
+  - Hold both open palms up for 2 seconds: turn gestures on. A fist turns them off
 - Send commands to MagicMirror² via a custom module (WebSocket or MMM-Remote-Control API).
 - Add debouncing and a confidence threshold so gestures don't fire by accident.
 - Measure FPS and CPU on the Pi 5; drop resolution for tracking if needed.
 
+### Progress
+Voice:
+- [x] Wake word with a chime, and tools for the mirror, timers, music and reminders
+- [x] Gemini Live backend, tested on the laptop
+- [x] Claude backend built (Whisper, Claude, Piper)
+- [ ] Test the Claude backend (needs an API key)
+- [ ] Try timer alerts during a full spoken conversation
+
+Gestures:
+- [x] Pinches and the volume twist confirmed with real hands
+- [x] Gesture lock and two-hand resizing
+- [ ] Swipes: about 22 of 27 counted in the last test at about 30 FPS. Check how they feel
+- [ ] Fix accidental pinches from a resting hand
+- [ ] Check off reminders with real hands
+- [ ] Measure FPS and CPU on the Pi 5
+
 Done when: voice questions get spoken answers and each gesture reliably triggers its action on the mirror.
 
-## Suggested repo layout
-```
-smart-mirror/
-  magicmirror/config/      # MagicMirror² config + custom modules
-  services/voice/          # wake word, STT, LLM, TTS
-  services/gestures/       # MediaPipe gesture service
-  deploy/                  # systemd units, setup scripts
-  docs/                    # parts list, wiring photos, notes
-```
+## Repo layout
+See the [README](../README.md). Still to add: `docs/parts-list.md`, and wiring photos and notes once the hardware arrives.

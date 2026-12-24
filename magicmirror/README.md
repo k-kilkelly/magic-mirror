@@ -7,8 +7,10 @@ modules stay here and get linked into it.
 | Page | Widgets |
 |---|---|
 | Every page | clock and date, current weather, a greeting for a few seconds when you first turn gestures on |
-| 1. Home | calendar, 5-day forecast, reminders, Spotify (while something is playing) |
-| 2. Today | news headlines, next 8 hours of weather |
+| Left of home. Wardrobe | an outfit for today's weather, and all your outfits and clothes |
+| Home (opens here) | calendar, 5-day forecast, reminders, Spotify (while something is playing) |
+| Right of home. Today | news headlines, next 8 hours of weather |
+| Right of today. Games | Fruit Slice, a Fruit Ninja style game |
 
 Swipe, or say "next page", to switch. The dots at the bottom show where you are.
 
@@ -62,6 +64,31 @@ Add them by voice ("add buy milk to my reminders"), or edit `~/.magic-mirror/rem
 any text editor, one per line: `- [ ] Buy milk`. The mirror picks up changes when you save. It's a
 to-do list only: it doesn't alert you at a set time.
 
+## Wardrobe
+Swipe right from home. Click a tab or category to filter, and a picture to see it bigger.
+
+To add clothes, start the mirror and open <http://127.0.0.1:8080/MMM-MirrorWardrobe/> in a browser on
+the same machine. Drop in one photo per piece, then click a few pictures and name them to save an
+outfit. Photos with a black or see-through background look best: a white one glows on the mirror.
+
+The **Today** tab suggests what to wear for how it will feel outside over the next 10 hours, or tomorrow
+once it's 7 pm. Your own outfits come first if they're warm enough and not too warm, then a few put together
+from your clothes. It goes by warmth and rain only, not by style or color. How warm something is gets guessed
+from its name ("wool sweater", "shorts"), and you can correct it on the page for adding clothes.
+
+It's all saved in `~/.magic-mirror/wardrobe`, outside this repo. Copy that folder to back it up.
+
+## Games
+Click **Fruit Slice** on the games page. Move an open hand fast to slice, with either hand or both. Menus work
+the same way: slice what you want. Making a fist or lowering your hands for 4 seconds pauses the game, and
+slicing the bomb in a menu quits. A mouse works too, for trying it without the camera.
+
+- **Classic:** three fruit dropped or one bomb hit ends it. Every 100 points gives back a life.
+- **Zen:** 90 seconds, no bombs, and dropping fruit doesn't matter.
+
+Three or more in one go count double. While a game is open, swipes, dragging and volume are off. For silence,
+set `config: { sound: false }` on MMM-MirrorGames in `config/config.js`.
+
 ## Connect Spotify
 You need Spotify Premium: Spotify requires it for apps like this one.
 1. Open the [Spotify developer dashboard](https://developer.spotify.com/dashboard) and create
@@ -89,5 +116,6 @@ outside this repo, and lasts 180 days. After that the widget asks you to sign in
 
 ## Raspberry Pi
 Not set up or tested yet. The same links work there with `ln -s`, plus
+`--autoplay-policy=no-user-gesture-required` for sound in games and
 `MM_CONFIG_FILE=mirror-config/config.js`. Still to do: screen rotation, start at boot,
 and turning the screen off at night.
