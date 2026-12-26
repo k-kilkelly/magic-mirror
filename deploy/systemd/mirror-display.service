@@ -1,6 +1,6 @@
 # The mirror's display (MagicMirror). deploy/pi/session.sh starts it when the desktop is ready,
 # so it isn't enabled by itself.
-# Logs: journalctl --user -u mirror-display -f
+# Logs: journalctl --user-unit mirror-display -f
 
 [Unit]
 Description=Smart mirror display

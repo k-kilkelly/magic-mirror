@@ -1,7 +1,7 @@
 # The mirror on a Raspberry Pi 5
 
 Needs Raspberry Pi OS (64-bit) **with desktop**, not Lite. No keyboard needed: everything here is typed
-on your PC, over SSH. **Not tried on a real Pi yet**, so expect a snag or two the first time.
+on your PC, over SSH. Set up on a real Pi 5 (4 GB) on 2026-12-26.
 
 ## 1. Write the card
 In [Raspberry Pi Imager](https://www.raspberrypi.com/software/), pick Raspberry Pi 5, Raspberry Pi OS (64-bit)
@@ -57,10 +57,10 @@ Only the picture goes off at night: voice and gestures keep running, and neither
 ## When something's wrong
 | Look at | Command |
 |---|---|
-| The display | `journalctl --user -u mirror-display -e` |
-| The screen turning on and off | `journalctl --user -u mirror-screen -e` |
+| The display | `journalctl --user-unit mirror-display -e` |
+| The screen turning on and off | `journalctl --user-unit mirror-screen -e` |
 | When it changes next | `systemctl --user list-timers` |
-| Gestures, with FPS and CPU | `journalctl --user -u mirror-gestures -f` |
+| Gestures, with FPS and CPU | `journalctl --user-unit mirror-gestures -f` |
 
 To update: `cd ~/magic-mirror && git pull && deploy/pi/setup.sh && sudo reboot`
 
