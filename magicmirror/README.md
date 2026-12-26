@@ -11,6 +11,7 @@ modules stay here and get linked into it.
 | Home (opens here) | calendar, 5-day forecast, reminders, Spotify (while something is playing) |
 | Right of home. Today | news headlines, next 8 hours of weather |
 | Right of today. Games | Fruit Slice, a Fruit Ninja style game |
+| Right of games. Yoga | guided morning routines and yoga, with a timer |
 
 Swipe, or say "next page", to switch. The dots at the bottom show where you are.
 
@@ -88,6 +89,16 @@ slicing the bomb in a menu quits. A mouse works too, for trying it without the c
 
 Three or more in one go count double. While a game is open, swipes, dragging and volume are off. For silence,
 set `config: { sound: false }` on MMM-MirrorGames in `config/config.js`.
+
+## Yoga and morning routines
+Swipe left from games, or right from the wardrobe, since the pages go around in a circle. Pick the **Morning** or
+**Yoga** tab, then click a routine. It shows one step at a time with a picture and a countdown, and chimes when it moves on.
+
+While a routine is running only its buttons work, so stretching doesn't change pages. Pause gives the other gestures
+back, and leaving the page by voice pauses it for you.
+
+To change the routines or add your own, edit [routines.js](modules/MMM-MirrorYoga/routines.js) and restart the mirror.
+For silence, set `config: { sound: false }` on MMM-MirrorYoga in `config/config.js`.
 
 ## Connect Spotify
 You need Spotify Premium: Spotify requires it for apps like this one.

@@ -1,0 +1,32 @@
+/* Same space as the wardrobe and games pages: between the clock and the page dots. */
+.module.MMM-MirrorYoga { margin-top: 170px; }
+.yoga { width: 968px; height: 1380px; margin: 0 auto; text-align: left; font-size: 1rem; line-height: 1.3; color: #ccc; }
+.yoga-open .module.compliments { display: none; }
+
+.yoga-tabs { display: flex; gap: 16px; height: 76px; }
+.yoga-tab { flex: 1; padding: 16px 0; text-align: center; font-size: 1.2rem; border-bottom: 3px solid #555; }
+.yoga-tab.current { color: #fff; border-color: #fff; }
+
+.yoga-card { display: flex; align-items: center; gap: 36px; margin-top: 32px; padding: 20px 36px; border: 2px solid #555; border-radius: 28px; background: #000; }
+.yoga-card svg { width: 240px; height: 240px; flex: none; }
+.yoga-name { font-size: 2.2rem; color: #fff; }
+.yoga-about { font-size: 1.1rem; }
+.yoga-length { margin-top: 12px; color: #999; }
+.yoga-note { margin-top: 32px; text-align: center; font-size: 0.9rem; color: #999; }
+
+.yoga svg { display: block; fill: none; stroke: #fff; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+.yoga svg .floor { stroke: #555; stroke-width: 2; }
+
+.yoga-session { text-align: center; }
+.yoga-progress { display: flex; gap: 8px; }
+.yoga-progress > div { flex: 1; height: 8px; border-radius: 4px; background: #444; }
+.yoga-progress > .past { background: #fff; }
+.yoga-count { height: 60px; line-height: 60px; color: #999; }
+.yoga-session svg { width: 600px; height: 600px; margin: 0 auto; }
+.yoga-step { margin-top: 16px; font-size: 2.2rem; line-height: 1.2; color: #fff; }
+.yoga-how { height: 90px; margin-top: 10px; font-size: 1.2rem; }
+.yoga-time { font-size: 5rem; line-height: 1.1; color: #fff; font-variant-numeric: tabular-nums; }
+.yoga-next { height: 50px; color: #999; }
+.yoga-buttons { display: flex; justify-content: center; gap: 24px; margin-top: 16px; }
+.yoga-button { min-width: 190px; padding: 24px 0; font-size: 1.2rem; color: #fff; background: #000; border: 2px solid #777; border-radius: 48px; }
+.yoga-finished { padding-top: 420px; font-size: 2.6rem; color: #fff; }

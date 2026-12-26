@@ -19,7 +19,7 @@ The owner (Keegan) does not have the mirror yet. Software work should be built a
 | 4. Voice and gestures | working on a Windows laptop; tuning, and testing on the Pi, to do |
 
 ### Next up
-1. Try the wardrobe and games pages with real hands. So far they've only been tested with simulated gestures.
+1. Try the wardrobe, games and yoga pages with real hands. So far they've only been tested with simulated gestures.
 2. Stop a hand resting at the bottom left from counting as a pinch and resizing widgets. Proposed: ignore pinches that start outside the active area.
 3. Write the parts list (step 1).
 4. Set up the Pi: autostart, screen rotation, night blanking (step 3).
@@ -75,11 +75,12 @@ Done when: the Pi desktop shows on the mirror at 1080p and sound plays through t
 Progress:
 - [x] MagicMirror² running in a preview window on Windows, with the config in this repo
 - [x] Clock, weather, calendar, news, reminders and Spotify
-- [x] Pages, left to right: Wardrobe, Home (opens here), Today, Games
+- [x] Pages, left to right: Wardrobe, Home (opens here), Today, Games, Yoga
 - [x] Live weather background, with the moon in its real phase at night
 - [x] Wardrobe page: clothes, outfits and a suggestion for the day's weather
 - [x] Games page: Fruit Slice, with Classic and Zen modes
-- [ ] Try the weather background, wardrobe and games with real hands
+- [x] Yoga page: guided morning routines and yoga, with a timer
+- [ ] Try the weather background, wardrobe, games and yoga with real hands
 - [ ] Raspberry Pi OS and MagicMirror² on the Pi
 - [ ] Portrait rotation, kiosk mode, autostart, night blanking
 

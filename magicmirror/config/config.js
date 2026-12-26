@@ -97,7 +97,8 @@ const config = {
 					["MMM-MirrorWardrobe"],
 					["calendar", "forecast", "MMM-MirrorMusic", "MMM-MirrorReminders"],
 					["newsfeed", "hourly"],
-					["MMM-MirrorGames"]
+					["MMM-MirrorGames"],
+					["MMM-MirrorYoga"]
 				],
 				startPage: 1,
 				// Windows has no pactl, so the volume bar moves but the PC's volume doesn't.
@@ -115,7 +116,9 @@ const config = {
 		{ module: "MMM-MirrorWardrobe", position: "middle_center", header: "Wardrobe",
 			config: { ...location } },
 		// The page to the right of today.
-		{ module: "MMM-MirrorGames", position: "middle_center", header: "Games" }
+		{ module: "MMM-MirrorGames", position: "middle_center", header: "Games" },
+		// The page to the right of games. The routines are in modules/MMM-MirrorYoga/routines.js
+		{ module: "MMM-MirrorYoga", position: "middle_center", header: "Yoga" }
 	]
 };
 
