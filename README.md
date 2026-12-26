@@ -8,7 +8,7 @@ The full plan is in [docs/smart-mirror-plan.md](docs/smart-mirror-plan.md).
 |---|---|
 | 1. Parts list | to do |
 | 2. Hardware conversion | waiting for the mirror |
-| 3. MagicMirror² widgets | clock, weather, calendar, news, greeting and Spotify: [how to run it](magicmirror/README.md). Pi autostart to do |
+| 3. MagicMirror² widgets | clock, weather, calendar, news, greeting and Spotify: [how to run it](magicmirror/README.md). [Pi setup](deploy/pi/README.md) written, not tried yet |
 | 4. Voice assistant + gestures | framework in place: [how it works](docs/step4-voice-and-gestures.md), [how to run it](services/README.md) |
 
 ```
@@ -23,6 +23,7 @@ services/
   gestures/                       camera -> MediaPipe -> gesture recognizer
   mirror_common/                  shared WebSocket client, fake mirror for testing
   tests/                          unit tests
+deploy/pi/                        set up and run it on the Raspberry Pi
 deploy/systemd/                   start the services at boot on the Pi
 docs/                             plan and explanations
 ```

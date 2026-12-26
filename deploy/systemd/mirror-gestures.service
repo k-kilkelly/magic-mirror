@@ -1,4 +1,5 @@
-# Gesture service as a user service. Install the same way as mirror-voice.service.
+# Gesture service as a user service. deploy/pi/setup.sh installs it.
+# Start it, now and at every boot: systemctl --user enable --now mirror-gestures
 # Logs: journalctl --user -u mirror-gestures -f
 
 [Unit]

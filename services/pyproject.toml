@@ -12,7 +12,14 @@ dependencies = [
 voice = [
     "anthropic>=2.23",
     "sounddevice>=0.4.6",
-    "openwakeword>=0.6",
+    "openwakeword>=0.6; platform_system != 'Linux'",
+    # On Linux openWakeWord insists on tflite-runtime, which has no build for newer Pythons, so
+    # deploy/pi/setup.sh installs it by itself. These are the other things it needs.
+    "onnxruntime>=1.10; platform_system == 'Linux'",
+    "requests>=2; platform_system == 'Linux'",
+    "scikit-learn>=1; platform_system == 'Linux'",
+    "scipy>=1.3; platform_system == 'Linux'",
+    "tqdm>=4; platform_system == 'Linux'",
     "faster-whisper>=1.0",
     "piper-tts>=1.2",
 ]

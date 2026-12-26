@@ -10,19 +10,19 @@ Convert a Lululemon Studio Mirror (formerly MIRROR) into a self-built smart mirr
 
 The owner (Keegan) does not have the mirror yet. Software work should be built and tested on a normal monitor + webcam first, so it is ready when the hardware arrives. Explain how each part works along the way: this is a learning project.
 
-## Status (2026-12-23)
+## Status (2026-12-26)
 | Step | Status |
 |---|---|
 | 1. Parts list | not started |
 | 2. Hardware conversion | waiting for the mirror |
-| 3. Display and widgets | working on a Windows laptop; Pi setup to do |
+| 3. Display and widgets | working on a Windows laptop; Pi scripts written, to try on the Pi 5 (4 GB) |
 | 4. Voice and gestures | working on a Windows laptop; tuning, and testing on the Pi, to do |
 
 ### Next up
 1. Try the wardrobe, games and yoga pages with real hands. So far they've only been tested with simulated gestures.
-2. Stop a hand resting at the bottom left from counting as a pinch and resizing widgets. Proposed: ignore pinches that start outside the active area.
+2. Check with real hands that a resting hand no longer resizes widgets. Pinches that start outside the active area are now ignored.
 3. Write the parts list (step 1).
-4. Set up the Pi: autostart, screen rotation, night blanking (step 3).
+4. Set up the Pi with [deploy/pi](../deploy/pi/README.md) (step 3).
 
 ### To decide
 - Whether to add a hybrid voice backend: speech-to-text and simple commands (time, weather, timers, volume, widgets) on the Pi, with only open-ended questions going to Claude or Gemini.
@@ -82,7 +82,7 @@ Progress:
 - [x] Yoga page: guided morning routines and yoga, with a timer
 - [ ] Try the weather background, wardrobe, games and yoga with real hands
 - [ ] Raspberry Pi OS and MagicMirror² on the Pi
-- [ ] Portrait rotation, kiosk mode, autostart, night blanking
+- [ ] Portrait rotation, kiosk mode, autostart, night blanking: scripts written, to try on the Pi
 
 Done when: the Pi boots straight into MagicMirror² with all widgets working, with no keyboard needed.
 
@@ -120,7 +120,7 @@ Gestures:
 - [x] Pinches and the volume twist confirmed with real hands
 - [x] Gesture lock and two-hand resizing
 - [ ] Swipes: about 22 of 27 counted in the last test at about 30 FPS. Check how they feel
-- [ ] Fix accidental pinches from a resting hand
+- [x] Ignore pinches from a resting hand (to check with real hands)
 - [ ] Check off reminders with real hands
 - [ ] Measure FPS and CPU on the Pi 5
 

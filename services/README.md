@@ -86,15 +86,8 @@ The log prints FPS and CPU every 5 seconds.
 `config.js`, start MagicMirror², and run the services without the fake mirror.
 
 ## 3. On the Raspberry Pi
-```bash
-sudo apt install python3-venv python3-picamera2 portaudio19-dev
-cd ~/magic-mirror/services
-python3 -m venv --system-site-packages .venv   # system packages = picamera2
-.venv/bin/pip install -e ".[voice,gestures]"
-```
-Set `source = "picamera2"` in `gestures/config.toml` for the Camera Module 3.
-To start both at boot, follow the instructions at the top of
-[deploy/systemd/mirror-voice.service](../deploy/systemd/mirror-voice.service).
+[deploy/pi/setup.sh](../deploy/pi/README.md) installs these along with the display. That page also says how to
+start them at boot, and what to set for the Camera Module.
 
 ## Tuning
 | Problem | Setting |

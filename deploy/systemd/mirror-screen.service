@@ -1,0 +1,9 @@
+# Turns the screen on or off for the time of day. Run at login, and by mirror-screen.timer.
+
+[Unit]
+Description=Mirror screen on or off for the time of day
+After=mirror-display.service
+
+[Service]
+Type=oneshot
+ExecStart=%h/magic-mirror/deploy/pi/screen.sh auto

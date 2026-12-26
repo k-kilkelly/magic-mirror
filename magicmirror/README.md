@@ -126,7 +126,5 @@ outside this repo, and lasts 180 days. After that the widget asks you to sign in
   [bridge README](modules/MMM-MirrorBridge/README.md).
 
 ## Raspberry Pi
-Not set up or tested yet. The same links work there with `ln -s`, plus
-`--autoplay-policy=no-user-gesture-required` for sound in games and
-`MM_CONFIG_FILE=mirror-config/config.js`. Still to do: screen rotation, start at boot,
-and turning the screen off at night.
+See [deploy/pi](../deploy/pi/README.md): one script installs everything, turns the screen, starts the
+mirror at boot and switches the screen off at night. Not tried on a real Pi yet.
