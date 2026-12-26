@@ -46,6 +46,12 @@ def test_both_hands_pinched_and_spread_resizes():
     assert 1.8 < spreads[-1] / spreads[0] < 2.4
 
 
+def test_resting_hand_does_not_turn_a_drag_into_a_resize():
+    resting = pinched(0.15, 0.95)       # bottom left, fingers together
+    types, _, _ = run(TwoHandRecognizer(), [[pinched(0.6), resting]] * 40 + [[relaxed(0.6), resting]] * 6)
+    assert types == ["pinch_start", "pinch_move", "pinch_end"]
+
+
 def test_second_hand_joining_ends_the_drag_first():
     frames = [[pinched(0.4)]] * 30 + [[pinched(0.4), pinched(0.6)]] * 10
     types, _, _ = run(TwoHandRecognizer(), frames)

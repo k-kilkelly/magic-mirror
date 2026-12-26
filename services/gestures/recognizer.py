@@ -24,6 +24,9 @@ How accidental triggers are avoided (debouncing):
       widget takes `confirm_frames` frames, so a tracking hiccup doesn't drop it. Hysteresis also helps: it starts
       below `pinch_on` and ends only above the larger `pinch_off`, so a value
       hovering near one threshold can't flicker on and off.
+    * A pinch that begins outside the active area (plus `pinch_margin`) is ignored until the
+      fingers open again, so a hand resting at the edge of the picture does nothing.
+      A pinch that begins inside may still move out.
     * After a swipe, `swipe_cooldown_s` must pass before another.
     * A quick pinch that moved more than `click_radius`, or turned more
       than `click_angle`, is neither a click nor a drag.
@@ -67,6 +70,7 @@ class RecognizerConfig:
     active_right: float = 0.85
     active_top: float = 0.10
     active_bottom: float = 0.75
+    pinch_margin: float = 0.03        # pinches may begin this far outside that region
     pointer_hz: float = 20.0
     smoothing_min_cutoff: float = 1.0
     smoothing_beta: float = 5.0
@@ -134,7 +138,13 @@ class GestureRecognizer:
         fist = not self._pinching and F.is_fist(lm, c.fist_curl)
         if self._pinching:
             self._update_angle(lm, t)
-        events += self._update_pinch(1.0 if fist else F.pinch_ratio(lm), t)
+        ratio = 1.0 if fist else F.pinch_ratio(lm)
+        if not self._pinching:
+            if ratio < c.pinch_on and not self._in_reach(raw_x, raw_y):
+                self._pinch_blocked = True
+            elif ratio > c.quick_off:         # fingers open: the next pinch is a new one
+                self._pinch_blocked = False
+        events += self._update_pinch(1.0 if self._pinch_blocked else ratio, t)
         if self._pinching:
             if self._pinch_hand is None:      # the pinch began this frame
                 self._pinch_hand = lm
@@ -144,7 +154,8 @@ class GestureRecognizer:
                 events.append(GestureEvent("pinch_move", {**self._xy(), "angle": round(self._angle, 1)}))
                 self._last_move_t = t
         if not self._grabbing:
-            is_open = not self._pinching and not fist and F.extended_fingers(lm) >= c.swipe_open_fingers
+            is_open = (not self._pinching and not self._pinch_blocked and not fist
+                       and F.extended_fingers(lm) >= c.swipe_open_fingers)
             events += self._update_swipe(raw_x, raw_y, t, is_open)
 
         if t - self._last_pointer_t >= 1.0 / c.pointer_hz:
@@ -241,6 +252,12 @@ class GestureRecognizer:
         sy = (y - c.active_top) / (c.active_bottom - c.active_top)
         return min(max(sx, 0.0), 1.0), min(max(sy, 0.0), 1.0)
 
+    def _in_reach(self, x: float, y: float) -> bool:
+        """Is this camera position inside the active area, give or take `pinch_margin`?"""
+        c = self.cfg
+        return (c.active_left - c.pinch_margin <= x <= c.active_right + c.pinch_margin
+                and c.active_top - c.pinch_margin <= y <= c.active_bottom + c.pinch_margin)
+
     def _xy(self) -> dict[str, float]:
         return {"x": round(self._pos[0], 4), "y": round(self._pos[1], 4)}
 
@@ -250,6 +267,7 @@ class GestureRecognizer:
         self._pos = (0.5, 0.5)
         self._pinching = False            # thumb and index finger are together
         self._grabbing = False            # ...and have been for long enough to grab
+        self._pinch_blocked = False       # together, but it began outside the active area
         self._pinch_t = 0.0
         self._last_click_t = -1e9
         self._pinch_pos = {"x": 0.5, "y": 0.5}

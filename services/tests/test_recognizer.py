@@ -194,6 +194,42 @@ def test_hand_lost_ends_pinch_and_hides_pointer():
     assert last_pointer.data["visible"] is False
 
 
+def test_pinch_that_begins_outside_the_active_area_is_ignored():
+    for x, y in ((0.5, 0.9), (0.05, 0.5), (0.95, 0.5), (0.5, 0.05)):
+        for frames in (8, 40):      # a click and a grab
+            types, _, _ = run(GestureRecognizer(), [make_hand(x, y, pinch=True)] * frames + [make_hand(x, y)] * 5)
+            assert types == []
+
+
+def test_ignored_pinch_stays_ignored_until_the_fingers_open():
+    rec = GestureRecognizer()
+    raising = [make_hand(0.5, 0.9 - i * 0.02, pinch=True) for i in range(21)]
+    types, _, t = run(rec, raising + [make_hand(0.5, 0.5, pinch=True)] * 40)
+    assert types == []
+    types, _, _ = run(rec, [make_hand(0.5, 0.5)] * 5 + [make_hand(0.5, 0.5, pinch=True)] * 40, t)
+    assert types[0] == "pinch_start"
+
+
+def test_ignored_pinch_moving_fast_is_not_a_swipe():
+    frames = [make_hand(0.3 + i * 0.05, 0.9, pinch=True) for i in range(9)] + [make_hand(0.7, 0.9)] * 20
+    types, _, _ = run(GestureRecognizer(), frames)
+    assert "swipe" not in types
+
+
+def test_drag_may_leave_the_active_area():
+    frames = ([make_hand(0.5, 0.6, pinch=True)] * 30
+              + [make_hand(0.5, 0.6 + i * 0.015, pinch=True) for i in range(21)]
+              + [make_hand(0.5, 0.9, pinch=True)] * 10)
+    types, _, _ = run(GestureRecognizer(), frames)
+    assert types[0] == "pinch_start" and "pinch_end" not in types
+
+
+def test_pinch_just_past_the_edge_still_counts():
+    # Palm centre lands at 0.77: outside the box (0.75) but within the margin.
+    types, _, _ = run(GestureRecognizer(), [make_hand(0.5, 0.815, pinch=True)] * 30)
+    assert types[0] == "pinch_start"
+
+
 def test_low_confidence_is_treated_as_no_hand():
     rec = GestureRecognizer(RecognizerConfig(min_score=0.8))
     weak = make_hand(0.5, 0.5, pinch=True)

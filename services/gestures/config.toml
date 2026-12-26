@@ -21,6 +21,7 @@ active_left = 0.15
 active_right = 0.85
 active_top = 0.10
 active_bottom = 0.75
+pinch_margin = 0.03          # pinches that begin farther than this outside that box are ignored
 pointer_hz = 60.0            # more than the camera's fps = every frame. Games need that to follow a fast hand
 smoothing_min_cutoff = 1.0   # lower = steadier cursor, more lag
 smoothing_beta = 5.0         # higher = less lag when moving fast
