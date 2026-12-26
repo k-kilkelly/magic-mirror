@@ -12,6 +12,8 @@ your hand right and the cursor moves right.
 
 from __future__ import annotations
 
+import sys
+
 import numpy as np
 
 
@@ -23,6 +25,10 @@ class WebcamCamera:
         self._cap = cv2.VideoCapture(index)
         if not self._cap.isOpened():
             raise RuntimeError(f"Could not open webcam {index}")
+        if sys.platform == "linux":
+            # On the Pi the default is uncompressed video, which our USB camera sends at only 12 FPS
+            # instead of 30. A camera without MJPG ignores this.
+            self._cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
         self._cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
         self._cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
         self._cap.set(cv2.CAP_PROP_FPS, fps)

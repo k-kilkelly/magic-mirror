@@ -328,7 +328,7 @@ class FruitGame {
 			this.text("Make a fist to pause.", w / 2, h * 0.83, 34, "#999");
 		} else if (this.state === "paused") {
 			this.text("Paused", w / 2, h * 0.28, 150);
-			this.text("Hold both palms up if your hands don't show", w / 2, h * 0.37, 42, "#ccc");
+			this.text("Hold an open palm up if your hands don't show", w / 2, h * 0.37, 42, "#ccc");
 		} else {
 			const why = { bomb: "You hit a bomb", missed: "Three got away", time: "Time's up" }[this.engine.over];
 			this.text(why, w / 2, h * 0.2, 60, "#ccc");

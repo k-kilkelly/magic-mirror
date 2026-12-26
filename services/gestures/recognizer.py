@@ -92,8 +92,8 @@ class RecognizerConfig:
     swipe_open_share: float = 0.5     # share of the sweep the hand must look open (it blurs)
     swipe_return_s: float = 1.5       # this soon after a swipe, the other way is just the hand coming back
     # The lock (lock.py)
-    unlock_hold_s: float = 2.0        # both open palms facing the mirror this long = unlock
-    facing_min: float = 0.3           # how squarely the palms must face the mirror (0 = edge-on)
+    unlock_hold_s: float = 2.0        # an open palm facing the mirror this long = unlock
+    facing_min: float = 0.3           # how squarely the palm must face the mirror (0 = edge-on)
     fist_hold_s: float = 0.5          # a fist this long = lock
     fist_curl: float = 0.8            # lower = fingers must be curled tighter to be a fist
     idle_lock_s: float = 10.0         # no hands in view this long = lock (0 = never)

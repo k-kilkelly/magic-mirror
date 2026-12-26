@@ -69,6 +69,12 @@ def is_fist(lm: Sequence[Point], curl: float = 0.9) -> bool:
                for tip, pip in zip(FINGER_TIPS, FINGER_PIPS))
 
 
+def points_up(lm: Sequence[Point]) -> bool:
+    """The hand is upright: from the wrist, the knuckles are more up than sideways."""
+    dx, dy = lm[MIDDLE_MCP][0] - lm[WRIST][0], lm[MIDDLE_MCP][1] - lm[WRIST][1]
+    return -dy > abs(dx)
+
+
 def palm_turn(lm: Sequence[Point]) -> float:
     """Which way the hand is turned, from the order of its knuckles around the wrist.
 

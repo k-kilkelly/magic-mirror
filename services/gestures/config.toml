@@ -3,8 +3,9 @@
 log_level = "INFO"
 mirror_url = "ws://127.0.0.1:8765"
 stats_every_s = 5.0     # how often to log FPS and CPU
-max_hands = 2           # 2 = pinch with both hands to resize a widget. 1 = faster, no resizing,
-                        # and one open hand unlocks
+max_hands = 2           # 2 = pinch with both hands to resize a widget. 1 = no resizing
+second_hand_every = 5   # with one hand up, look for a second one every this many frames.
+                        # Looking doubles the work, so higher = faster, but slower to notice it
 
 [camera]
 source = "webcam"       # "webcam" on your PC, "picamera2" for the Pi Camera Module
@@ -43,9 +44,9 @@ swipe_open_fingers = 3       # straight fingers needed during a swipe
 swipe_open_share = 0.5       # share of the sweep the hand must look open (it blurs)
 swipe_return_s = 1.5         # this soon after a swipe, the other way is just your hand coming back
 
-# The lock: gestures do nothing until you hold both open palms toward the mirror.
+# The lock: gestures do nothing until you hold an open palm up to the mirror.
 unlock_hold_s = 2.0          # for how long
-facing_min = 0.3             # how squarely your palms must face the mirror (0 = edge-on)
+facing_min = 0.3             # how squarely your palm must face the mirror (0 = edge-on)
 fist_hold_s = 0.5            # a fist this long locks again
 fist_curl = 0.8              # lower = your fingers must be curled tighter to count as a fist
 idle_lock_s = 10.0           # also lock after no hands for this long (0 = only a fist locks)

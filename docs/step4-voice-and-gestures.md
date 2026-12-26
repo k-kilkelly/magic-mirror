@@ -98,13 +98,14 @@ numbers over time:
 | Swipe | open hand moves 25% of the frame in under 0.35 s, mostly sideways | next / previous page |
 
 **The lock.** [lock.py](../services/gestures/lock.py) sits in front of everything. Gestures do
-nothing until you hold both open palms toward the mirror for 2 seconds; a fist turns them off
-again. It tells palms from backs of hands by the order of the knuckles: with palms forward, both
-index fingers are on the inside.
+nothing until you hold one open palm up to the mirror for 2 seconds; a fist turns them off
+again. The hand must be upright, with all four fingers straight, and flat toward the mirror
+rather than edge-on. The back of a hand works too: one hand alone doesn't show which side it is.
 
 **Two hands.** [two_hands.py](../services/gestures/two_hands.py) runs one recognizer per hand.
 MediaPipe can list the hands in a different order each frame, so each one is matched to
-the closest hand from the frame before. The hand that pinches first is in charge; when the
+the closest hand from the frame before. With one hand up, the tracker looks for a second only
+every few frames, because looking takes as long as following the first. The hand that pinches first is in charge; when the
 other joins in, the drag ends and a resize begins. The widget's size follows the *ratio* of
 the distance between your hands, so it doesn't matter how far apart they start.
 

@@ -58,28 +58,38 @@ def test_nothing_gets_through_while_locked():
     pinch = [[pinched(0.5 + i * 0.003)] for i in range(20)]
     resize = [[pinched(0.4 - i * 0.005), pinched(0.6 + i * 0.005)] for i in range(25)]
     _, events, _ = run(lock, swipe + hold + pinch + resize)
-    assert events == []
+    assert not lock.unlocked and {e.type for e in events} <= {"lock"}
 
 
-def test_both_palms_for_two_seconds_unlock():
-    lock = GestureLock()
-    _, events, t = run(lock, [palms()] * int(1.8 * FPS))
-    assert not lock.unlocked and {e.data["state"] for e in events} == {"arming"}
-    run(lock, [palms()] * int(0.4 * FPS), t)
-    assert lock.unlocked
-
-
-def test_one_palm_or_backs_of_hands_do_not_unlock():
-    backs = [make_hand(0.3, 0.5), flip(make_hand(0.7, 0.5))]
-    for hands in ([make_hand(0.5, 0.5)], backs, [palms()[0], fist(0.7)]):
+def test_one_palm_for_two_seconds_unlocks():
+    for hands in ([make_hand(0.5, 0.5)], [flip(make_hand(0.5, 0.5))], palms()):
         lock = GestureLock()
-        run(lock, [hands] * (4 * FPS))
+        _, events, t = run(lock, [hands] * int(1.8 * FPS))
+        assert not lock.unlocked and {e.data["state"] for e in events} == {"arming"}
+        run(lock, [hands] * int(0.4 * FPS), t)
+        assert lock.unlocked
+
+
+def reshape(hand, x, y):
+    """Move every point: x and y are functions of its offset from the wrist."""
+    wx, wy = hand.landmarks[0]
+    hand.landmarks = [(wx + x(px - wx, py - wy), wy + y(px - wx, py - wy)) for px, py in hand.landmarks]
+    return hand
+
+
+def test_other_hands_do_not_unlock():
+    edge_on = reshape(make_hand(0.5, 0.5), lambda x, y: 0.2 * x, lambda x, y: y)
+    sideways = reshape(make_hand(0.5, 0.5), lambda x, y: -y, lambda x, y: x)
+    hanging = reshape(make_hand(0.5, 0.5), lambda x, y: -x, lambda x, y: -y)
+    for hand in (edge_on, sideways, hanging, fist(), pinched(0.5)):
+        lock = GestureLock()
+        run(lock, [[hand]] * (4 * FPS))
         assert not lock.unlocked
 
 
 def test_short_dropout_is_forgiven_but_a_real_break_restarts():
     lock = GestureLock()
-    _, _, t = run(lock, [palms()] * FPS + [[palms()[0]]] * 4 + [palms()] * int(1.1 * FPS))
+    _, _, t = run(lock, [palms()] * FPS + [[]] * 4 + [palms()] * int(1.1 * FPS))
     assert lock.unlocked
     lock = GestureLock()
     run(lock, [palms()] * int(1.5 * FPS) + [[]] * FPS + [palms()] * FPS)

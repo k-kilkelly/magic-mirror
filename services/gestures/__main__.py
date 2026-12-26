@@ -46,10 +46,9 @@ def main() -> None:
 
     camera = open_camera(cam_cfg.get("source", "webcam"), cam_cfg.get("index", 0),
                          cam_cfg.get("width", 640), cam_cfg.get("height", 480), cam_cfg.get("fps", 30))
-    max_hands = cfg.get("max_hands", 2)
-    tracker = HandTracker(min_confidence=rec_cfg.min_score, max_hands=max_hands)
-    lock = GestureLock(rec_cfg, aspect=cam_cfg.get("width", 640) / cam_cfg.get("height", 480),
-                       hands_needed=min(max_hands, 2))
+    tracker = HandTracker(min_confidence=rec_cfg.min_score, max_hands=cfg.get("max_hands", 2),
+                          second_hand_every=cfg.get("second_hand_every", 5))
+    lock = GestureLock(rec_cfg, aspect=cam_cfg.get("width", 640) / cam_cfg.get("height", 480))
     bus = MirrorBus(cfg.get("mirror_url", "ws://127.0.0.1:8765"), client_name="gestures")
 
     stats_every = cfg.get("stats_every_s", 5.0)
@@ -64,7 +63,7 @@ def main() -> None:
                 time.sleep(0.05)
                 continue
             now = time.monotonic()
-            hands = tracker.process(frame, int(now * 1000))
+            hands = tracker.process(frame, int(now * 1000), want_two=lock.unlocked)
             events = lock.update(hands, now)
             for event in events:
                 bus.send(event.to_message())
@@ -129,7 +128,7 @@ def _show_preview(frame, hands: list[HandObservation], lock: GestureLock,
         cv2.circle(frame, (cx, cy), 12, (255, 255, 255), 2)
         cv2.putText(frame, f"cursor {cursor[0]:.2f}, {cursor[1]:.2f}", (10 + 300 * i, h - 12),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
-    status = {"locked": "LOCKED: show both open palms", "unlocked": "ON (make a fist to stop)",
+    status = {"locked": "LOCKED: show an open palm", "unlocked": "ON (make a fist to stop)",
               "arming": f"hold... {lock.progress:.0%}"}[lock.state]
     cv2.putText(frame, status, (10, h - 40), cv2.FONT_HERSHEY_SIMPLEX, 0.6,
                 (0, 255, 0) if lock.unlocked else (0, 200, 255), 2)

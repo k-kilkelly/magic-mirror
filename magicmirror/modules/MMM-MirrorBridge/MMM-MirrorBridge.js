@@ -362,7 +362,7 @@ Module.register("MMM-MirrorBridge", {
 		this.drag = null;
 	},
 
-	// Gestures are off until both palms are held up (services/gestures/lock.py decides).
+	// Gestures are off until an open palm is held up (services/gestures/lock.py decides).
 	showLock ({ state, progress }) {
 		if (state === "unlocked") {
 			// This repeats while gestures are on, so the gap is counted from when they went off.
@@ -372,7 +372,7 @@ Module.register("MMM-MirrorBridge", {
 			this.wake();
 		}
 		this.lockEl.className = `bridge-lock state-${state}`;
-		this.lockText.textContent = "Keep both palms up";
+		this.lockText.textContent = "Keep your palm up";
 		this.lockFill.style.width = `${progress * 100}%`;
 		// It repeats every second. Silence means the gesture service has stopped.
 		clearTimeout(this.lockTimer);

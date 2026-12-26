@@ -1,6 +1,6 @@
 """The gesture lock: nothing reaches the mirror until you ask for it.
 
-    LOCKED --- both open palms face the mirror for `unlock_hold_s` ---> UNLOCKED
+    LOCKED --- an open palm faces the mirror for `unlock_hold_s` ---> UNLOCKED
     UNLOCKED --- a fist (either hand), or no hands for `idle_lock_s` ---> LOCKED
 
 While locked, the only messages sent are `lock` events, so the mirror can show how far
@@ -26,16 +26,14 @@ REPEAT_S = 1.0
 
 
 class GestureLock:
-    def __init__(self, cfg: RecognizerConfig | None = None, aspect: float = 4 / 3,
-                 hands_needed: int = 2) -> None:
+    def __init__(self, cfg: RecognizerConfig | None = None, aspect: float = 4 / 3) -> None:
         self.cfg = cfg or RecognizerConfig()
         self.aspect = aspect
-        self.hands_needed = hands_needed        # 1 when the tracker can only follow one hand
         self.recognizer = TwoHandRecognizer(self.cfg, aspect)
         self.unlocked = False
         self.progress = 0.0
-        self._pose_start: float | None = None   # when both palms went up
-        self._pose_seen = -1e9                  # last frame they were still up
+        self._pose_start: float | None = None   # when the palm went up
+        self._pose_seen = -1e9                  # last frame it was still up
         self._fist_start: float | None = None
         self._last_hand_t = -1e9
         self._last_sent_t = -1e9
@@ -48,7 +46,7 @@ class GestureLock:
         hands = distinct_hands(observations, self.cfg.min_score)
         if hands:
             self._last_hand_t = t
-        return self._update_unlocked(hands, t) if self.unlocked else self._update_locked(self._palms_up(hands), t)
+        return self._update_unlocked(hands, t) if self.unlocked else self._update_locked(self._palm_up(hands), t)
 
     def lock(self, why: str) -> list[GestureEvent]:
         """Lock now, letting go of anything being dragged or resized."""
@@ -99,15 +97,14 @@ class GestureLock:
             events.append(self._event())
         return events
 
-    def _palms_up(self, hands: list[HandObservation]) -> bool:
-        if len(hands) < self.hands_needed \
-                or any(F.extended_fingers(h.landmarks) < self.cfg.open_fingers for h in hands):
-            return False
-        if self.hands_needed < 2:
-            return True     # can't tell palm from back without a second hand to compare with
-        left, right = sorted(hands, key=lambda h: F.palm_center(h.landmarks)[0])
-        return (F.palm_turn(left.landmarks) >= self.cfg.facing_min
-                and -F.palm_turn(right.landmarks) >= self.cfg.facing_min)
+    def _palm_up(self, hands: list[HandObservation]) -> bool:
+        """Is any hand open (not pinching), pointing up and flat toward the mirror? One hand alone doesn't
+        show whether that's its palm or its back, so both count."""
+        return any(F.extended_fingers(h.landmarks) >= self.cfg.open_fingers
+                   and F.pinch_ratio(h.landmarks) >= self.cfg.pinch_off
+                   and F.points_up(h.landmarks)
+                   and abs(F.palm_turn(h.landmarks)) >= self.cfg.facing_min
+                   for h in hands)
 
     def _event(self) -> GestureEvent:
         return GestureEvent("lock", {"state": self.state, "progress": round(self.progress, 2)})
