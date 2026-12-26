@@ -1,7 +1,7 @@
 """Gesture lock tests with synthetic hands."""
 
 from gestures import features as F
-from gestures.lock import GestureLock
+from gestures.lock import GestureLock, reach_box
 from gestures.recognizer import RecognizerConfig
 from test_recognizer import DT, FPS, make_hand
 from test_two_hands import pinched, relaxed
@@ -138,3 +138,32 @@ def test_locks_after_hands_are_gone_a_while():
     assert lock.unlocked
     run(lock, [[]] * (2 * FPS), t)
     assert not lock.unlocked
+
+
+def test_every_corner_is_in_reach_near_and_far():
+    for size, x, y in ((0.06, 0.5, 0.5), (0.09, 0.54, 0.59), (0.09, 0.15, 0.8), (0.15, 0.6, 0.45), (0.25, 0.5, 0.6)):
+        box = reach_box(RecognizerConfig(), (x, y), size, 4 / 3)
+        assert 0 < box.active_left < box.active_right < 1
+        # Room for the fingers above the palm, and for the wrist below it, inside a 16:9 picture.
+        assert box.active_top - 1.4 * size >= 0.125 - 1e-9 or size > 0.2
+        assert box.active_bottom + 0.5 * size <= 0.875 + 1e-9
+    near, far = (reach_box(RecognizerConfig(), (0.5, 0.5), s, 4 / 3) for s in (0.12, 0.06))
+    assert near.active_right - near.active_left > 1.9 * (far.active_right - far.active_left)
+
+
+def test_unlocking_puts_the_area_around_the_hand():
+    lock = GestureLock()
+    assert lock.region is None
+    run(lock, [[make_hand(0.4, 0.5, s=0.08)]] * int(2.2 * FPS))
+    c = lock.recognizer.cfg
+    assert c.active_left < 0.4 < c.active_right and c.active_right - c.active_left < 0.35
+    left, top, right, bottom = lock.region
+    assert left < c.active_left and top < c.active_top and right > c.active_right and bottom > c.active_bottom
+
+
+def test_jumping_to_something_that_looks_like_a_hand_is_not_a_swipe():
+    lock = GestureLock()
+    hand, thing = make_hand(0.6, 0.5, s=0.08), make_hand(0.1, 0.8, s=0.06)
+    _, _, t = run(lock, [[hand]] * int(3.2 * FPS))
+    types, _, _ = run(lock, ([[thing]] * 3 + [[hand]] * 3 + [[thing]] * 15 + [[hand]] * 15) * 3, t)
+    assert types == []

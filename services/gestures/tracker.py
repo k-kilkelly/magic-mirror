@@ -74,9 +74,20 @@ class HandTracker:
         self._search = HandSearch(second_hand_every)
         self._last_ts = -1
 
-    def process(self, frame_bgr: np.ndarray, timestamp_ms: int, want_two: bool = True) -> list[HandObservation]:
-        """The hands in this frame. Pass want_two=False when one is enough."""
+    def process(self, frame_bgr: np.ndarray, timestamp_ms: int, want_two: bool = True,
+                region: tuple[float, float, float, float] | None = None) -> list[HandObservation]:
+        """The hands in this frame. Pass want_two=False when one is enough.
+
+        `region` (left, top, right, bottom as fractions) looks only there. The palm detector
+        shrinks whatever it gets to 192x192, so a smaller region makes far-away hands bigger.
+        """
         import cv2
+
+        h, w = frame_bgr.shape[:2]
+        l, t, r, b = region or (0.0, 0.0, 1.0, 1.0)
+        x0, y0, x1, y1 = int(l * w), int(t * h), int(r * w), int(b * h)
+        frame_bgr = frame_bgr[y0:y1, x0:x1]
+        kx, ky = (x1 - x0) / w, (y1 - y0) / h
 
         # MediaPipe needs strictly increasing timestamps in VIDEO mode.
         timestamp_ms = max(timestamp_ms, self._last_ts + 1)
@@ -86,7 +97,7 @@ class HandTracker:
         n = self._search.next(want_two and 2 in self._landmarkers)
         result = self._landmarkers[n].detect_for_video(image, timestamp_ms)
         self._search.found(len(result.hand_landmarks))
-        return [HandObservation(landmarks=[(p.x, p.y, p.z) for p in hand],
+        return [HandObservation(landmarks=[(x0 / w + p.x * kx, y0 / h + p.y * ky, p.z * kx) for p in hand],
                                 score=result.handedness[i][0].score if result.handedness else 1.0)
                 for i, hand in enumerate(result.hand_landmarks)]
 

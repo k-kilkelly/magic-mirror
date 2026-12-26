@@ -11,18 +11,23 @@ second_hand_every = 5   # with one hand up, look for a second one every this man
 source = "webcam"       # "webcam" on your PC, "picamera2" for the Pi Camera Module
 index = 0               # which webcam, if you have more than one
 width = 640             # tracking doesn't need high resolution; lower = faster
-height = 480
+height = 360            # 16:9 sees more to the sides on most webcams. It gets black bars to make it 4:3
 fps = 30
 
 [recognizer]
 min_score = 0.6
 lost_frames = 5
 # Part of the camera image that maps to the whole screen (0..1). Shown as a grey box in --preview.
-active_left = 0.15
-active_right = 0.85
-active_top = 0.10
-active_bottom = 0.75
-pinch_margin = 0.03          # pinches that begin farther than this outside that box are ignored
+# This is where your palm goes. Leave room above for your fingers: a hand partly out of view is lost.
+active_left = 0.25
+active_right = 0.75
+active_top = 0.30
+active_bottom = 0.70
+# Unlocking puts that box around your hand, this many hand sizes big, so you can reach every corner
+# from near or far. reach_width = 0 uses the fixed box above instead.
+reach_width = 5.0
+reach_height = 3.0
+pinch_margin = 0.10          # pinches that begin farther than this outside that box are ignored
 pointer_hz = 60.0            # more than the camera's fps = every frame. Games need that to follow a fast hand
 smoothing_min_cutoff = 1.0   # lower = steadier cursor, more lag
 smoothing_beta = 5.0         # higher = less lag when moving fast
@@ -36,7 +41,7 @@ quick_off = 0.50             # like pinch_off, for clicks: fast pinches open les
 click_radius = 0.06          # how far your hand may drift during a click (fraction of the screen)
 click_angle = 15.0           # ...and turn (degrees)
 open_fingers = 4
-swipe_window_s = 0.6         # the sweep must happen within this time...
+swipe_window_s = 0.4         # the sweep must happen within this time...
 swipe_min_distance = 0.15    # ...and cover this fraction of the image width
 swipe_max_slope = 0.8        # how far off horizontal a swipe may be (|dy|/|dx|)
 swipe_cooldown_s = 0.8

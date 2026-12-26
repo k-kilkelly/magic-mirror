@@ -14,6 +14,8 @@ clicks), 1 for the other. Whichever hand pinches first takes charge.
 
 Keeping track of which hand is which: MediaPipe may list the hands in a different order
 every frame, so each detected hand is matched to the closest one from the last frame.
+One that is too far away to have got there (MAX_JUMP) is a different hand, or something in the
+room that looks like one. Without that check, such a jump reads as a very fast swipe.
 """
 
 from __future__ import annotations
@@ -23,6 +25,9 @@ from typing import Sequence
 
 from . import features as F
 from .recognizer import GestureEvent, GestureRecognizer, HandObservation, RecognizerConfig
+
+
+MAX_JUMP = 0.25     # fraction of the picture, between one sighting and the next
 
 
 def distinct_hands(observations: Sequence[HandObservation], min_score: float) -> list[HandObservation]:
@@ -154,6 +159,12 @@ class TwoHandRecognizer:
                     left.sort(key=lambda f: F.dist(f[1], self._palms[i]))
                 pairs.append((i, left.pop(0)))
         for i, (o, palm) in pairs:
+            if self.hands[i].present and F.dist(palm, self._palms[i]) > MAX_JUMP:
+                # Not this hand. It is a new one if there is room, and otherwise waits for room.
+                other = 1 - i
+                if self.hands[other].present or any(j == other for j, _ in pairs):
+                    continue
+                i = other
             slots[i], self._palms[i] = o, palm
         return slots
 

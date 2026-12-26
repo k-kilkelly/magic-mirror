@@ -225,8 +225,8 @@ def test_drag_may_leave_the_active_area():
 
 
 def test_pinch_just_past_the_edge_still_counts():
-    # Palm centre lands at 0.77: outside the box (0.75) but within the margin.
-    types, _, _ = run(GestureRecognizer(), [make_hand(0.5, 0.815, pinch=True)] * 30)
+    # Palm centre lands at 0.72: outside the box (0.70) but within the margin.
+    types, _, _ = run(GestureRecognizer(), [make_hand(0.5, 0.765, pinch=True)] * 30)
     assert types[0] == "pinch_start"
 
 
@@ -283,3 +283,35 @@ def test_bringing_the_hand_back_is_not_a_second_swipe():
     rec = GestureRecognizer()
     types, _, _ = run(rec, sweep(0.7, 0.4, 9) + [make_hand(0.4, 0.5)] * 26 + sweep(0.4, 0.1, 9))
     assert types == ["swipe", "swipe"]
+
+
+def test_pointing_across_the_screen_is_not_a_swipe():
+    # 0.35 -> 0.65 of the picture in one second: brisk pointing, well short of a flick.
+    types, _, _ = run(GestureRecognizer(), sweep(0.35, 0.65, 30))
+    assert types == []
+
+
+def test_every_corner_can_be_reached_and_clicked():
+    c = RecognizerConfig()
+    for x, sx in ((c.active_left - 0.01, 0), (c.active_right + 0.01, 1)):
+        for y, sy in ((c.active_top - 0.01, 0), (c.active_bottom + 0.01, 1)):
+            def hand(**kw):
+                h = make_hand(x, y, s=0.1, **kw)
+                px, py = F.palm_center(h.landmarks)
+                h.landmarks = [(a + x - px, b + y - py) for a, b in h.landmarks]
+                return h
+            # Fingertips stay inside the wide picture, which fills 0.125..0.875 of the height.
+            assert min(p[1] for p in hand().landmarks) > 0.125
+            types, events, _ = run(GestureRecognizer(), [hand()] * 10 + [hand(pinch=True)] * 5 + [hand()] * 5)
+            click = next(e for e in events if e.type == "click")
+            assert (click.data["x"], click.data["y"]) == (sx, sy)
+
+
+def test_wide_pictures_become_4_to_3():
+    import numpy as np
+
+    from gestures.camera import pad
+    wide = pad(np.full((360, 640, 3), 255, np.uint8))
+    assert wide.shape == (480, 640, 3)
+    assert wide[59].max() == 0 and wide[60].min() == 255 and wide[419].min() == 255 and wide[420].max() == 0
+    assert pad(np.zeros((480, 640, 3), np.uint8)).shape == (480, 640, 3)

@@ -95,7 +95,7 @@ numbers over time:
 | Pinch and hold on a widget, then move | pinch held 0.7 s | drags the widget (position is saved) |
 | Pinch and hold, then turn like a knob | wrist and knuckles turned 15 degrees or more, and more turning than moving | changes volume, clockwise = louder |
 | Pinch with both hands, move apart / together | both pinches held at once | makes the widget between them bigger / smaller (size is saved) |
-| Swipe | open hand moves 25% of the frame in under 0.35 s, mostly sideways | next / previous page |
+| Swipe | open hand moves 15% of the frame in under 0.4 s, mostly sideways | next / previous page |
 
 **The lock.** [lock.py](../services/gestures/lock.py) sits in front of everything. Gestures do
 nothing until you hold one open palm up to the mirror for 2 seconds; a fist turns them off

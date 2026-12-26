@@ -65,12 +65,16 @@ class RecognizerConfig:
     min_score: float = 0.6
     lost_frames: int = 5              # frames without a hand before we call it gone
     # Region of the camera image that maps to the full screen. Your hand doesn't
-    # need to reach the frame edges to reach the screen edges.
-    active_left: float = 0.15
-    active_right: float = 0.85
-    active_top: float = 0.10
-    active_bottom: float = 0.75
-    pinch_margin: float = 0.03        # pinches may begin this far outside that region
+    # need to reach the frame edges to reach the screen edges. This is where your palm
+    # goes: leave room for the fingers above it, because a hand partly out of view is lost.
+    # Used as it is only when reach_width is 0; otherwise unlocking places it (lock.py).
+    active_left: float = 0.25
+    active_right: float = 0.75
+    active_top: float = 0.30
+    active_bottom: float = 0.70
+    reach_width: float = 5.0          # size of that region in hand sizes (wrist to middle knuckle),
+    reach_height: float = 3.0         # so it suits you near or far. 0 = use the fixed one above
+    pinch_margin: float = 0.10        # pinches may begin this far outside that region
     pointer_hz: float = 20.0
     smoothing_min_cutoff: float = 1.0
     smoothing_beta: float = 5.0
@@ -84,7 +88,7 @@ class RecognizerConfig:
     click_radius: float = 0.06        # a click may move this far (fraction of the screen)
     click_angle: float = 15.0         # ...and turn this far (degrees)
     open_fingers: int = 4             # fingers that must be straight for an "open hand" (unlocking)
-    swipe_window_s: float = 0.6
+    swipe_window_s: float = 0.4       # slower than this is pointing, not swiping
     swipe_min_distance: float = 0.15  # fraction of the camera image width
     swipe_max_slope: float = 0.8      # |dy|/|dx| above this is not horizontal enough
     swipe_cooldown_s: float = 0.8
@@ -228,6 +232,7 @@ class GestureRecognizer:
             return self._no_swipe(f"hand open in only {open_share:.0%} of frames", t)
         if self._last_swipe_dir not in ("", direction) and t - self._last_swipe_t < c.swipe_return_s:
             return self._no_swipe("hand coming back after the last one", t)
+        log.info("Swept %.2f of the picture in %.2f s, slope %.1f", abs(dx), t - path[start][0], abs(dy / dx))
         self._last_swipe_t, self._last_swipe_dir = t, direction
         self._history.clear()
         self._near_miss = None

@@ -73,7 +73,7 @@ Try: *"what's the weather tomorrow?"* (set your latitude/longitude in
 ```powershell
 python -m gestures --preview      # webcam window with the hand skeleton and gesture names
 ```
-The grey box in the preview is the active area that maps to the full screen.
+The grey box in the preview is the active area that maps to the full screen. Unlocking places it around your hand.
 **First unlock it:** hold one open palm up to the camera for 2 seconds. Make a fist to lock it
 again. It also locks after 10 seconds with no hands in view.
 
@@ -101,8 +101,9 @@ start them at boot, and what to set for the Camera Module.
 | Double pinches count as one | open your fingers wider between pinches, or `quick_off` down |
 | Clicks turn into grabs / grabbing feels slow | `grab_hold_s` up / down |
 | Pinch starts too easily / too hard | `pinch_on` down / up |
-| Swipes trigger when you're just moving | `swipe_min_distance` up |
+| Can't reach the edges of the screen / cursor too sensitive | `reach_width` and `reach_height` down / up |
+| Swipes trigger when you're just moving | `swipe_min_distance` up, `swipe_window_s` down |
 | Swipes hard to trigger | `swipe_min_distance` down, `swipe_window_s` up. The log says why a sweep didn't count ("Not a swipe: ...") |
 | Hard to unlock / unlocks by itself | `facing_min` or `unlock_hold_s` down / up |
 | Locks when you didn't make a fist / ignores your fist | `fist_curl` down / up |
-| Gestures slow on the Pi | `second_hand_every` up, `max_hands = 1` (no resizing), or camera `width`/`height` down (e.g. 480x360) |
+| Gestures slow on the Pi | `second_hand_every` up, `max_hands = 1` (no resizing), or camera `width`/`height` down (e.g. 480x270) |

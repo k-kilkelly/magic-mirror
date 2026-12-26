@@ -19,7 +19,7 @@ from mirror_common.bus import MirrorBus
 from mirror_common.config import build_dataclass, load_toml, setup_logging
 
 from . import features as F
-from .camera import open_camera
+from .camera import ASPECT, open_camera
 from .lock import GestureLock
 from .recognizer import HandObservation, RecognizerConfig
 from .tracker import HandTracker
@@ -48,7 +48,7 @@ def main() -> None:
                          cam_cfg.get("width", 640), cam_cfg.get("height", 480), cam_cfg.get("fps", 30))
     tracker = HandTracker(min_confidence=rec_cfg.min_score, max_hands=cfg.get("max_hands", 2),
                           second_hand_every=cfg.get("second_hand_every", 5))
-    lock = GestureLock(rec_cfg, aspect=cam_cfg.get("width", 640) / cam_cfg.get("height", 480))
+    lock = GestureLock(rec_cfg, aspect=ASPECT)
     bus = MirrorBus(cfg.get("mirror_url", "ws://127.0.0.1:8765"), client_name="gestures")
 
     stats_every = cfg.get("stats_every_s", 5.0)
@@ -63,7 +63,9 @@ def main() -> None:
                 time.sleep(0.05)
                 continue
             now = time.monotonic()
-            hands = tracker.process(frame, int(now * 1000), want_two=lock.unlocked)
+            hands = tracker.process(frame, int(now * 1000), region=lock.region,
+                                    # Locked, one is enough, unless the one in view isn't an open palm.
+                                    want_two=lock.unlocked or lock.progress == 0)
             events = lock.update(hands, now)
             for event in events:
                 bus.send(event.to_message())
@@ -101,7 +103,7 @@ def _show_preview(frame, hands: list[HandObservation], lock: GestureLock,
     import cv2
 
     h, w = frame.shape[:2]
-    recognizer, c = lock.recognizer, lock.cfg
+    recognizer, c = lock.recognizer, lock.recognizer.cfg
     left, top = int(c.active_left * w), int(c.active_top * h)
     right, bottom = int(c.active_right * w), int(c.active_bottom * h)
     cv2.rectangle(frame, (left, top), (right, bottom), (80, 80, 80), 1)
