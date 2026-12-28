@@ -95,6 +95,7 @@ class RecognizerConfig:
     swipe_open_fingers: int = 3       # a fast hand blurs, so swipes accept one curled-looking finger
     swipe_open_share: float = 0.5     # share of the sweep the hand must look open (it blurs)
     swipe_return_s: float = 1.5       # this soon after a swipe, the other way is just the hand coming back
+    edge_warn: float = 0.25           # warn when a hand is this close to leaving the view, in hand sizes (0 = never)
     # The lock (lock.py)
     unlock_hold_s: float = 2.0        # an open palm facing the mirror this long = unlock
     facing_min: float = 0.3           # how squarely the palm must face the mirror (0 = edge-on)

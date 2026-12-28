@@ -50,9 +50,10 @@ JSON over WebSocket. A message with an `id` gets a reply:
 | `reminders.command` | `action`: list / add / finish, `text` | voice | reads or changes the list in MMM-MirrorReminders |
 | `gesture.lock` | `state`: locked / arming / unlocked, `progress` (0..1) | gestures | countdown bar, then the greeting for a few seconds if gestures have been off for a while |
 | `gesture.pointer` | `x`, `y` (0..1), `visible`, `hand` (0 = in charge, 1 = the other) | gestures | cursor |
-| `gesture.pinch_start` / `pinch_move` / `pinch_end` | `x`, `y`, `angle` (move only: degrees turned, clockwise > 0) | gestures | move: drag a widget; turn: volume |
+| `gesture.pinch_start` / `pinch_move` / `pinch_end` | `x`, `y`, `angle` (move only: degrees turned, clockwise > 0), `alone` (move only: false = another hand is or was just in view) | gestures | move: drag a widget; turn: volume, only when `alone` |
 | `gesture.resize_start` / `resize_move` / `resize_end` | `x`, `y`, `x2`, `y2`, `spread` (how far apart the hands are) | gestures | resize the widget between the hands |
 | `gesture.swipe` | `direction`: left / right | gestures | change page |
+| `gesture.edge` | `sides`: any of left / right / top / bottom, `[]` = all clear | gestures | glow at those sides of the screen: a hand is about to leave the camera's view |
 | `gesture.click` | `x`, `y` | gestures | click what is under the hand (quick pinch) |
 
 It also sends MagicMirror notifications other modules can use: `VOICE_STATE`,

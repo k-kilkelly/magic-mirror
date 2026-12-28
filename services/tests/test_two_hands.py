@@ -124,3 +124,13 @@ def test_other_hand_takes_over_when_the_first_leaves():
     _, events, _ = run(rec, [[relaxed(0.7)]] * 15, t)
     last = [e.data for e in events if e.type == "pointer"][-1]
     assert last["hand"] == 0 and last["visible"] and last["x"] > 0.6
+
+
+def test_pinch_is_alone_only_when_no_other_hand_was_just_in_view():
+    rec, t, alone = TwoHandRecognizer(), 0.0, []
+    one, two = [pinched(0.3)], [pinched(0.3), relaxed(0.7)]
+    for hands in [[relaxed(0.3)]] * 5 + [one] * 40 + [two] * 15 + [one] * 60:
+        alone += [e.data["alone"] for e in rec.update(hands, t) if e.type == "pinch_move"]
+        t += 1 / 30
+    changes = [a for i, a in enumerate(alone) if i == 0 or a != alone[i - 1]]
+    assert changes == [True, False, True]

@@ -3,13 +3,14 @@
  * Put it in position "fullscreen_above" so its overlays draw on top of everything:
  *   - voice indicator (glowing ring: listening / thinking / speaking) + captions
  *   - hand cursor, volume bar, timers
+ *   - a glow at the edge of the screen when a hand is about to leave the camera's view
  * It also acts on messages from the Python services:
  *   - widget.show / widget.hide / page.next / page.prev   (voice tools)
- *   - gesture.pointer / click / pinch_* / resize_* / swipe  (gesture service)
+ *   - gesture.pointer / click / pinch_* / resize_* / swipe / edge  (gesture service)
  *
  * A quick pinch clicks. With a held pinch, whichever you do first counts: move your hand
  * to drag the widget you pinched (its position is remembered), or turn it like a knob to
- * change the volume, anywhere on screen. Pinch with both hands and move them apart or
+ * change the volume, anywhere on screen (only with no other hand in view). Pinch with both hands and move them apart or
  * together to resize the widget between them.
  *
  * A module that sends "CAPTURE_GESTURES" { on: true } gets every gesture message in its own
@@ -80,6 +81,10 @@ Module.register("MMM-MirrorBridge", {
 		this.caption = el("bridge-caption");
 		this.cursorEl = el("bridge-cursor");
 		this.cursorEl2 = el("bridge-cursor second");
+		this.edgeEls = {};
+		for (const side of ["left", "right", "top", "bottom"]) this.edgeEls[side] = el(`bridge-edge ${side}`);
+		this.edgeText = el("bridge-edge-text");
+		this.edgeText.textContent = "Hand leaving camera view";
 		this.lockEl = el("bridge-lock");
 		this.lockText = el("bridge-lock-text", this.lockEl);
 		this.lockFill = el("bridge-lock-fill", el("bridge-lock-bar", this.lockEl));
@@ -150,6 +155,7 @@ Module.register("MMM-MirrorBridge", {
 			case "gesture.resize_move": return this.resizeMove(msg);
 			case "gesture.resize_end": return this.resizeEnd();
 			case "gesture.lock": return this.showLock(msg);
+			case "gesture.edge": return this.showEdges(msg.sides);
 			case "gesture.swipe": return this.swipe(msg.direction);
 			case "gesture.click": return this.click(msg);
 			default: return { ok: false, error: `Unknown message type ${msg.type}` };
@@ -159,6 +165,7 @@ Module.register("MMM-MirrorBridge", {
 	passOn (msg) {
 		if (msg.type === "gesture.pointer") this.movePointer(msg);
 		else if (msg.type === "gesture.lock") this.showLock(msg);
+		else if (msg.type === "gesture.edge") this.showEdges(msg.sides);
 		this.capture.gesture(msg);
 	},
 
@@ -325,15 +332,17 @@ Module.register("MMM-MirrorBridge", {
 		const d = this.drag;
 		if (!d) return;
 		const angle = msg.angle || 0;
+		// A second hand means a resize is probably coming, so this pinch can't change the volume any more.
+		if (msg.alone === false) d.noVolume = true;
 		if (d.kind === "undecided") {
 			// Turning your wrist also shifts your hand, and moving it also turns it a bit.
 			// So compare the two, and go with whichever is further past its threshold.
-			const turned = Math.abs(angle) / this.config.turnStart;
+			const turned = d.noVolume ? 0 : Math.abs(angle) / this.config.turnStart;
 			const moved = d.el ? Math.hypot(msg.x - d.start.x, msg.y - d.start.y) / this.config.moveStart : 0;
 			if (Math.max(turned, moved) < 1) return;
 			if (turned >= moved) {
 				if (d.el) d.el.classList.remove("bridge-dragging");
-				Object.assign(d, { kind: "volume", level: this.volume, angle });
+				Object.assign(d, { kind: "volume", level: this.volume, before: this.volume, angle });
 			} else {
 				Object.assign(d, { kind: "widget", from: this.toPx(msg), base: this.layoutOf(d.el) });
 			}
@@ -341,7 +350,7 @@ Module.register("MMM-MirrorBridge", {
 		if (d.kind === "widget") {
 			const px = this.toPx(msg);
 			this.setLayout(d.el, { ...d.base, dx: d.base.dx + px.x - d.from.x, dy: d.base.dy + px.y - d.from.y });
-		} else {
+		} else if (!d.noVolume) {
 			// Clockwise = louder. Added up step by step, so that after turning past 0 or
 			// 100 it responds at once when you turn back.
 			d.level = Math.max(0, Math.min(100, d.level + (angle - d.angle) * 100 / this.config.volumeDegrees));
@@ -359,6 +368,7 @@ Module.register("MMM-MirrorBridge", {
 		this.cursorEl.classList.remove("pinching");
 		if (this.drag?.el) this.drag.el.classList.remove("bridge-dragging");
 		if (this.drag?.kind === "widget") this.saveOffsets();
+		if (this.drag?.kind === "volume") this.lastTurn = { before: this.drag.before, time: Date.now() };
 		this.drag = null;
 	},
 
@@ -379,6 +389,15 @@ Module.register("MMM-MirrorBridge", {
 		if (state !== "locked") this.lockTimer = setTimeout(() => {
 			this.lockEl.className = "bridge-lock";
 		}, 3000);
+	},
+
+	// A hand is about to leave the camera's view on these sides ([] = all clear).
+	showEdges (sides) {
+		for (const [side, el] of Object.entries(this.edgeEls)) el.classList.toggle("visible", sides.includes(side));
+		this.edgeText.classList.toggle("visible", sides.length > 0);
+		// It repeats while a hand is there. Silence means the gesture service has stopped.
+		clearTimeout(this.edgeTimer);
+		if (sides.length) this.edgeTimer = setTimeout(() => this.showEdges([]), 2000);
 	},
 
 	// Turning gestures on wakes the mirror. Other modules hear MIRROR_AWAKE (MMM-MirrorWeather
@@ -413,6 +432,12 @@ Module.register("MMM-MirrorBridge", {
 	},
 
 	resizeStart (msg) {
+		// The pinch that just became a resize had turned the volume. That wasn't meant, so undo it.
+		if (this.lastTurn && Date.now() - this.lastTurn.time < 300 && this.lastTurn.before !== this.volume) {
+			this.volume = this.lastTurn.before;
+			this.sendSocketNotification("SET_VOLUME", { level: this.volume });
+		}
+		this.lastTurn = null;
 		const a = this.toPx(msg);
 		const b = this.toPx({ x: msg.x2, y: msg.y2 });
 		const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };

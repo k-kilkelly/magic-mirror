@@ -8,6 +8,8 @@ along the unlocking is:
     lock {state: "locked" | "arming" | "unlocked", progress: 0..1}
 They repeat once a second while not locked. If the service stops, the mirror notices the
 silence and hides its indicator.
+
+While unlocked it also warns when a hand is about to leave the view (edges.py).
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ from dataclasses import replace
 from typing import Sequence
 
 from . import features as F
+from .edges import EdgeWatch
 from .recognizer import GestureEvent, HandObservation, RecognizerConfig
 from .two_hands import TwoHandRecognizer, distinct_hands
 
@@ -47,6 +50,7 @@ class GestureLock:
         self.cfg = cfg or RecognizerConfig()
         self.aspect = aspect
         self.recognizer = TwoHandRecognizer(self.cfg, aspect)
+        self.edges = EdgeWatch(self.cfg.edge_warn, aspect)
         self.unlocked = False
         self.progress = 0.0
         self._sizes: list[float] = []           # of the hand, while its palm is up
@@ -78,9 +82,15 @@ class GestureLock:
         return (max(c.active_left - side, 0.0), max(c.active_top - m - 1.4 * self._size, 0.0),
                 min(c.active_right + side, 1.0), min(c.active_bottom + m + 0.6 * self._size, 1.0))
 
+    @property
+    def _view(self) -> tuple[float, float, float, float]:
+        """Where a hand can be followed: the part being searched, without the black bars."""
+        left, top, right, bottom = self.region or (0.0, 0.0, 1.0, 1.0)
+        return left, max(top, PICTURE_TOP), right, min(bottom, PICTURE_BOTTOM)
+
     def lock(self, why: str) -> list[GestureEvent]:
         """Lock now, letting go of anything being dragged or resized."""
-        out = self.recognizer.release()
+        out = self.recognizer.release() + self.edges.clear()
         self.unlocked, self.progress, self._pose_start = False, 0.0, None
         log.info("Gestures locked (%s)", why)
         return [*out, self._event()]
@@ -127,6 +137,7 @@ class GestureLock:
             return self.lock("no hands in view")
 
         events = self.recognizer.update(hands, t)
+        events += self.edges.update(self.recognizer.seen, self._view, self._size, t)
         if t - self._last_sent_t >= REPEAT_S:
             self._last_sent_t = t
             events.append(self._event())

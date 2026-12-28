@@ -102,6 +102,10 @@ nothing until you hold one open palm up to the mirror for 2 seconds; a fist turn
 again. The hand must be upright, with all four fingers straight, and flat toward the mirror
 rather than edge-on. The back of a hand works too: one hand alone doesn't show which side it is.
 
+**Edge warning.** [edges.py](../services/gestures/edges.py) tells the mirror when a hand is about to
+leave the view, and that side of the screen glows. The view here is the part of the picture being
+searched, which can be smaller than the whole picture: past it the hand is lost.
+
 **Two hands.** [two_hands.py](../services/gestures/two_hands.py) runs one recognizer per hand.
 MediaPipe can list the hands in a different order each frame, so each one is matched to
 the closest hand from the frame before. With one hand up, the tracker looks for a second only

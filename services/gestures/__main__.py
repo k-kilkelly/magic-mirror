@@ -74,7 +74,7 @@ def main() -> None:
                         cursors[event.data["hand"]] = (event.data["x"], event.data["y"])
                     else:
                         cursors.pop(event.data["hand"], None)
-                elif event.type not in ("pinch_move", "resize_move", "lock"):
+                elif event.type not in ("pinch_move", "resize_move", "lock", "edge"):
                     log.info("%s %s", event.type, event.data)
                     last_label, label_until = event.type, now + 1.0
 

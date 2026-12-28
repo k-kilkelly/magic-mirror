@@ -12,6 +12,9 @@ The mirror only uses its ratio: hands twice as far apart = widget twice as big.
 Pointer events carry `hand`: 0 for the hand in charge (the one that points, drags and
 clicks), 1 for the other. Whichever hand pinches first takes charge.
 
+pinch_move carries `alone`: no other hand has been in view for ALONE_S. The mirror changes the
+volume only then, so getting ready to resize can't.
+
 Keeping track of which hand is which: MediaPipe may list the hands in a different order
 every frame, so each detected hand is matched to the closest one from the last frame.
 One that is too far away to have got there (MAX_JUMP) is a different hand, or something in the
@@ -27,6 +30,7 @@ from . import features as F
 from .recognizer import GestureEvent, GestureRecognizer, HandObservation, RecognizerConfig
 
 
+ALONE_S = 1.0       # after a second hand was last seen, before a pinch may change the volume
 MAX_JUMP = 0.25     # fraction of the picture, between one sighting and the next
 
 
@@ -48,17 +52,22 @@ class TwoHandRecognizer:
         self.aspect = aspect                    # camera width / height
         self.hands = [GestureRecognizer(self.cfg, aspect), GestureRecognizer(self.cfg, aspect)]
         self._palms: list[tuple[float, float]] = [(0.0, 0.0), (0.0, 0.0)]
+        self.seen: list[HandObservation | None] = [None, None]     # each hand in the last frame
         self._primary = 0
         self._dragging: int | None = None       # hand whose single pinch the mirror knows about
         self._ignored: set[int] = set()         # still pinching after a resize; wait for release
         self.resizing = False
         self._last_move_t = -1e9
         self._last_swipe_t = -1e9
+        self._both_seen_t = -1e9
 
     def update(self, observations: Sequence[HandObservation], t: float) -> list[GestureEvent]:
         """Feed one frame: every hand the tracker found (0, 1 or 2)."""
         was_present = [h.present for h in self.hands]
-        per_hand = [h.update(o, t) for h, o in zip(self.hands, self._assign(observations))]
+        self.seen = self._assign(observations)
+        per_hand = [h.update(o, t) for h, o in zip(self.hands, self.seen)]
+        if all(h.present for h in self.hands):
+            self._both_seen_t = t
         out: list[GestureEvent] = []
 
         # The hand in charge left but the other is still here: hand over.
@@ -126,7 +135,7 @@ class TwoHandRecognizer:
                     self._dragging = self._primary = i
                     out.append(e)
                 elif e.type == "pinch_move" and self._dragging == i:
-                    out.append(e)
+                    out.append(GestureEvent("pinch_move", {**e.data, "alone": t - self._both_seen_t > ALONE_S}))
                 elif e.type == "pinch_end" and self._dragging == i:
                     self._dragging = None
                     out.append(e)

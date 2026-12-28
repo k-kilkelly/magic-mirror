@@ -48,6 +48,8 @@ swipe_cooldown_s = 0.8
 swipe_open_fingers = 3       # straight fingers needed during a swipe
 swipe_open_share = 0.5       # share of the sweep the hand must look open (it blurs)
 swipe_return_s = 1.5         # this soon after a swipe, the other way is just your hand coming back
+edge_warn = 0.25             # warn on screen when a hand gets this close to leaving the camera's
+                             # view (in hand sizes). Higher = earlier, 0 = never
 
 # The lock: gestures do nothing until you hold an open palm up to the mirror.
 unlock_hold_s = 2.0          # for how long
