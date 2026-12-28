@@ -58,6 +58,15 @@ def palm_center(lm: Sequence[Point]) -> tuple[float, float]:
     return sum(xs) / len(xs), sum(ys) / len(ys)
 
 
+def outline(lm: Sequence[Point], aspect: float) -> list[list[float]]:
+    """The landmarks for drawing: from the middle of the palm, in hand sizes, in true proportions
+    (`aspect` is the image's width / height). The same near or far, wherever the hand is."""
+    cx, cy = palm_center(lm)
+    pts = [((p[0] - cx) * aspect, p[1] - cy) for p in lm]
+    size = max(dist(pts[WRIST], pts[MIDDLE_MCP]), 1e-6)
+    return [[round(x / size, 3), round(y / size, 3)] for x, y in pts]
+
+
 def is_fist(lm: Sequence[Point], curl: float = 0.9) -> bool:
     """All four fingertips folded back toward the wrist, past their middle knuckles.
 

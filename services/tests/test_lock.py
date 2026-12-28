@@ -167,3 +167,16 @@ def test_jumping_to_something_that_looks_like_a_hand_is_not_a_swipe():
     _, _, t = run(lock, [[hand]] * int(3.2 * FPS))
     types, _, _ = run(lock, ([[thing]] * 3 + [[hand]] * 3 + [[thing]] * 15 + [[hand]] * 15) * 3, t)
     assert types == []
+
+
+def test_sends_the_hand_to_draw_only_while_unlocking():
+    drawn = []
+    for x, y, s in [(0.4, 0.5, 0.15), (0.6, 0.6, 0.08)]:     # near and far
+        _, events, _ = run(GestureLock(), [[make_hand(x, y, s=s)]] * int(2.5 * FPS))
+        locks = [e.data for e in events if e.type == "lock"]
+        assert {d["state"] for d in locks} == {"arming", "unlocked"}
+        assert all(("hand" in d) == (d["state"] == "arming") for d in locks)
+        assert sum(d["state"] == "arming" for d in locks) > 50     # smooth: nearly every frame
+        drawn.append(locks[0]["hand"])
+    assert len(drawn[0]) == 21
+    assert all(abs(a - b) < 0.01 for p, q in zip(*drawn) for a, b in zip(p, q))

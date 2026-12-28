@@ -22,6 +22,10 @@
 
 /* global Module, MM, Log */
 
+// Landmark numbers to join up when drawing a hand (see services/gestures/features.py).
+const PALM = [1, 2, 5, 9, 13, 17];
+const FINGERS = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20]];
+
 Module.register("MMM-MirrorBridge", {
 	defaults: {
 		host: "127.0.0.1",
@@ -86,8 +90,11 @@ Module.register("MMM-MirrorBridge", {
 		this.edgeText = el("bridge-edge-text");
 		this.edgeText.textContent = "Hand leaving camera view";
 		this.lockEl = el("bridge-lock");
-		this.lockText = el("bridge-lock-text", this.lockEl);
-		this.lockFill = el("bridge-lock-fill", el("bridge-lock-bar", this.lockEl));
+		// pathLength 1 makes the circle's dash offset simply 1 - progress.
+		this.lockEl.innerHTML = `<canvas width="600" height="600"></canvas><svg viewBox="0 0 100 100">
+			<circle class="track" cx="50" cy="50" r="48"/><circle class="fill" cx="50" cy="50" r="48" pathLength="1"/></svg>`;
+		this.lockCanvas = this.lockEl.querySelector("canvas");
+		this.lockFill = this.lockEl.querySelector(".fill");
 		this.volumeEl = el("bridge-volume");
 		this.volumeFill = el("bridge-volume-fill", this.volumeEl);
 		this.volumeLabel = el("bridge-volume-label", this.volumeEl);
@@ -373,7 +380,7 @@ Module.register("MMM-MirrorBridge", {
 	},
 
 	// Gestures are off until an open palm is held up (services/gestures/lock.py decides).
-	showLock ({ state, progress }) {
+	showLock ({ state, progress, hand }) {
 		if (state === "unlocked") {
 			// This repeats while gestures are on, so the gap is counted from when they went off.
 			const gap = Date.now() - (this.lastUnlocked ?? -Infinity);
@@ -381,14 +388,53 @@ Module.register("MMM-MirrorBridge", {
 			this.lastUnlocked = Date.now();
 			this.wake();
 		}
+		if (state === "arming" && !this.lockEl.classList.contains("state-arming")) this.lockHand = null;   // a new countdown
 		this.lockEl.className = `bridge-lock state-${state}`;
-		this.lockText.textContent = "Keep your palm up";
-		this.lockFill.style.width = `${progress * 100}%`;
+		// When you let go early, the circle fades out as it was instead of running back.
+		if (state !== "locked") this.lockFill.style.strokeDashoffset = 1 - progress;
+		if (hand) this.drawHand(hand);
 		// It repeats every second. Silence means the gesture service has stopped.
 		clearTimeout(this.lockTimer);
 		if (state !== "locked") this.lockTimer = setTimeout(() => {
 			this.lockEl.className = "bridge-lock";
 		}, 3000);
+	},
+
+	// Draws the outline of a hand from its 21 landmarks, which are in hand sizes from the middle of the palm.
+	drawHand (points) {
+		// Halfway from the last drawing to the new one: takes the camera's jitter out.
+		const last = this.lockHand || points;
+		this.lockHand = points.map((p, i) => [(p[0] + last[i][0]) / 2, (p[1] + last[i][1]) / 2]);
+		const ctx = this.lockCanvas.getContext("2d");
+		const { width, height } = this.lockCanvas;
+		const unit = width * 0.27;
+		const at = (i) => [width / 2 + this.lockHand[i][0] * unit, height * 0.62 + this.lockHand[i][1] * unit];
+		// The wrist is a single point. Widen it, in the direction the knuckles run.
+		const [wrist, index, pinky] = [at(0), at(5), at(17)];
+		const across = Math.hypot(pinky[0] - index[0], pinky[1] - index[1]) || 1;
+		const wristAt = (d) => [0, 1].map((k) => wrist[k] + (pinky[k] - index[k]) / across * d * unit);
+		const shape = (thinner) => {
+			ctx.beginPath();
+			for (const p of [wristAt(0.25), wristAt(-0.15), ...PALM.map(at)]) ctx.lineTo(...p);
+			ctx.closePath();
+			ctx.fill();
+			ctx.lineWidth = 0.3 * unit - thinner;
+			ctx.stroke();
+			for (const finger of FINGERS) {
+				ctx.beginPath();
+				finger.forEach((i) => ctx.lineTo(...at(i)));
+				ctx.lineWidth = 0.25 * unit - thinner;
+				ctx.stroke();
+			}
+		};
+		ctx.clearRect(0, 0, width, height);
+		ctx.lineCap = ctx.lineJoin = "round";
+		ctx.fillStyle = ctx.strokeStyle = "#fff";
+		shape(0);
+		// Cut out the same shape a little thinner. What's left is the outline.
+		ctx.globalCompositeOperation = "destination-out";
+		shape(14);
+		ctx.globalCompositeOperation = "source-over";
 	},
 
 	// A hand is about to leave the camera's view on these sides ([] = all clear).

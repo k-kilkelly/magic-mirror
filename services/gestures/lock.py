@@ -5,7 +5,9 @@
 
 While locked, the only messages sent are `lock` events, so the mirror can show how far
 along the unlocking is:
-    lock {state: "locked" | "arming" | "unlocked", progress: 0..1}
+    lock {state: "locked" | "arming" | "unlocked", progress: 0..1, hand: [[x, y], ...]}
+`hand` is only there while arming: the 21 landmarks, so the mirror can draw your hand. They
+are relative to the middle of the palm, in hand sizes (features.outline).
 They repeat once a second while not locked. If the service stops, the mirror notices the
 silence and hides its indicator.
 
@@ -53,6 +55,7 @@ class GestureLock:
         self.edges = EdgeWatch(self.cfg.edge_warn, aspect)
         self.unlocked = False
         self.progress = 0.0
+        self._palm: HandObservation | None = None   # the hand unlocking, if it's in this frame
         self._sizes: list[float] = []           # of the hand, while its palm is up
         self._size = 0.0
         self._pose_start: float | None = None   # when the palm went up
@@ -99,6 +102,7 @@ class GestureLock:
 
     def _update_locked(self, palm: HandObservation | None, t: float) -> list[GestureEvent]:
         was = self.state
+        self._palm = palm
         if palm:
             self._pose_seen = t
             if self._pose_start is None:
@@ -119,8 +123,8 @@ class GestureLock:
             self.recognizer.start_cooldown(t)
             log.info("Gestures unlocked (hand size %.2f, area %.2f-%.2f x %.2f-%.2f)", self._size,
                      cfg.active_left, cfg.active_right, cfg.active_top, cfg.active_bottom)
-        # About 10 updates a second while the countdown runs, for a smooth bar.
-        if self.state != was or (self.state == "arming" and t - self._last_sent_t >= 0.1):
+        # Up to 30 updates a second while the countdown runs, so the drawn hand moves smoothly.
+        if self.state != was or (self.state == "arming" and t - self._last_sent_t >= 0.03):
             self._last_sent_t = t
             return [self._event()]
         return []
@@ -153,4 +157,7 @@ class GestureLock:
                    and abs(F.palm_turn(h.landmarks)) >= self.cfg.facing_min), None)
 
     def _event(self) -> GestureEvent:
-        return GestureEvent("lock", {"state": self.state, "progress": round(self.progress, 2)})
+        data = {"state": self.state, "progress": round(self.progress, 2)}
+        if self.state == "arming" and self._palm:
+            data["hand"] = F.outline(self._palm.landmarks, self.aspect)
+        return GestureEvent("lock", data)

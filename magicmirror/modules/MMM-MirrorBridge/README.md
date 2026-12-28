@@ -48,7 +48,7 @@ JSON over WebSocket. A message with an `id` gets a reply:
 | `timer.start` | `seconds`, `label` | voice | countdown on screen |
 | `music.command` | `action`: play / pause / toggle / next / previous / now / search, `query`, `kind` (search only) | voice | controls Spotify through MMM-MirrorMusic; reply: what's playing, for now and search |
 | `reminders.command` | `action`: list / add / finish, `text` | voice | reads or changes the list in MMM-MirrorReminders |
-| `gesture.lock` | `state`: locked / arming / unlocked, `progress` (0..1) | gestures | countdown bar, then the greeting for a few seconds if gestures have been off for a while |
+| `gesture.lock` | `state`: locked / arming / unlocked, `progress` (0..1), `hand` (arming only: 21 landmarks, in hand sizes from the middle of the palm) | gestures | outline of your hand with a circle filling around it, then the greeting for a few seconds if gestures have been off for a while |
 | `gesture.pointer` | `x`, `y` (0..1), `visible`, `hand` (0 = in charge, 1 = the other) | gestures | cursor |
 | `gesture.pinch_start` / `pinch_move` / `pinch_end` | `x`, `y`, `angle` (move only: degrees turned, clockwise > 0), `alone` (move only: false = another hand is or was just in view) | gestures | move: drag a widget; turn: volume, only when `alone` |
 | `gesture.resize_start` / `resize_move` / `resize_end` | `x`, `y`, `x2`, `y2`, `spread` (how far apart the hands are) | gestures | resize the widget between the hands |
