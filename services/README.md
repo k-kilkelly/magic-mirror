@@ -8,6 +8,7 @@ How they work is explained in [docs/step4-voice-and-gestures.md](../docs/step4-v
 services/
   mirror_common/   WebSocket client (bus.py), config helpers, fake mirror for testing
   voice/           wake word -> speech-to-text -> Claude + tools -> text-to-speech
+  commands/        "Gestures on" and "Gestures off" by voice, offline (Vosk)
   gestures/        camera -> MediaPipe hand landmarks -> gesture recognizer
   tests/           unit tests (no camera, mic or API key needed)
 ```

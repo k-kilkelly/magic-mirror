@@ -17,6 +17,7 @@ from pathlib import Path
 
 from mirror_common.bus import MirrorBus
 from mirror_common.config import build_dataclass, load_toml, setup_logging
+from mirror_common.switch import gestures_allowed
 
 from . import features as F
 from .camera import ASPECT, open_camera
@@ -44,8 +45,7 @@ def main() -> None:
     cam_cfg = cfg.get("camera", {})
     rec_cfg = build_dataclass(RecognizerConfig, cfg.get("recognizer"))
 
-    camera = open_camera(cam_cfg.get("source", "webcam"), cam_cfg.get("index", 0),
-                         cam_cfg.get("width", 640), cam_cfg.get("height", 480), cam_cfg.get("fps", 30))
+    camera = None       # opened below, and only while gestures are allowed
     tracker = HandTracker(min_confidence=rec_cfg.min_score, max_hands=cfg.get("max_hands", 2),
                           second_hand_every=cfg.get("second_hand_every", 5))
     lock = GestureLock(rec_cfg, aspect=ASPECT)
@@ -58,6 +58,22 @@ def main() -> None:
     log.info("Gesture service running%s. Ctrl+C to quit.", " with preview" if args.preview else "")
     try:
         while True:
+            if not gestures_allowed():      # "Gestures off" was said (see commands/)
+                if camera:
+                    for event in lock.lock("switched off"):
+                        bus.send(event.to_message())
+                    camera.close()
+                    camera = None
+                    cursors.clear()
+                    log.info("Gestures switched off. Camera closed.")
+                time.sleep(0.3)
+                continue
+            if camera is None:
+                camera = open_camera(cam_cfg.get("source", "webcam"), cam_cfg.get("index", 0),
+                                     cam_cfg.get("width", 640), cam_cfg.get("height", 480),
+                                     cam_cfg.get("fps", 30))
+                frames, wall0, cpu0 = 0, time.monotonic(), time.process_time()
+                log.info("Camera open.")
             frame = camera.read()
             if frame is None:
                 time.sleep(0.05)
@@ -92,7 +108,8 @@ def main() -> None:
     finally:
         for event in lock.lock("service stopping"):
             bus.send(event.to_message())
-        camera.close()
+        if camera:
+            camera.close()
         tracker.close()
         bus.close()
 

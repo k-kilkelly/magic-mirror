@@ -7,6 +7,7 @@ __pycache__/
 
 # Downloaded models (re-downloadable, too big for git)
 services/gestures/models/
+services/commands/models/
 services/voices/
 *.onnx
 *.onnx.json

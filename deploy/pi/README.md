@@ -39,6 +39,12 @@ and open <http://127.0.0.1:8080/MMM-MirrorMusic/login> or <http://127.0.0.1:8080
 Once a camera is plugged in: `systemctl --user enable --now mirror-gestures`. A USB webcam works as it is. For the
 Camera Module, set `source = "picamera2"` in `services/gestures/config.toml`.
 
+To switch gestures off by voice, with any mic (a webcam's will do): `systemctl --user enable --now mirror-commands`.
+Say "Gestures off", with a short pause before and after, and the camera closes until you say "Gestures on". It holds
+after a restart. This works on the Pi itself, without the voice assistant or a key. Without a mic, use
+`touch ~/.magic-mirror/gestures-off` and `rm ~/.magic-mirror/gestures-off`. It keeps the mic to itself, so
+the voice assistant can't use the same mic at the same time: `systemctl --user disable --now mirror-commands` first.
+
 For voice, plug in a mic and speakers and put your key in `~/.config/magic-mirror/voice.env`, as
 `GEMINI_API_KEY=...` or `ANTHROPIC_API_KEY=...`. For Gemini, also set `backend = "gemini"` in
 `services/voice/config.toml`. Then: `systemctl --user enable --now mirror-voice`

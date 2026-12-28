@@ -58,11 +58,12 @@ fi
 say "Voice and gestures"
 cd "$repo/services"
 [[ -d .venv ]] || python3 -m venv --system-site-packages .venv      # system packages = picamera2
-.venv/bin/pip install -e ".[voice,gemini,gestures]"
+.venv/bin/pip install -e ".[voice,gemini,gestures,commands]"
 # openWakeWord asks for tflite-runtime on Linux, which has no version for this Python. We use its
 # onnx models, so leave that out. Everything else it needs is listed in pyproject.toml.
 .venv/bin/pip install --no-deps "openwakeword>=0.6,<0.7"
 .venv/bin/python -m gestures.download_model
+.venv/bin/python -m commands.download_model
 [[ -f voices/en_US-lessac-medium.onnx ]] || .venv/bin/python -m piper.download_voices en_US-lessac-medium --data-dir voices
 
 say "Start at boot"
@@ -102,6 +103,7 @@ say "Done"
 cat <<'NEXT'
 Restart to see the mirror:            sudo reboot
 Then, once a camera is plugged in:    systemctl --user enable --now mirror-gestures
+With a mic, "Gestures on" / "off":    systemctl --user enable --now mirror-commands
 And a mic, speakers and API key:      systemctl --user enable --now mirror-voice
 More in ~/magic-mirror/deploy/pi/README.md
 NEXT

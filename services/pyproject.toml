@@ -26,6 +26,10 @@ voice = [
 gemini = [
     "google-genai>=3.12",
 ]
+commands = [
+    "sounddevice>=0.4.6",
+    "vosk>=0.3.45",
+]
 gestures = [
     "mediapipe>=0.10.14",
     "opencv-python>=4.9",
@@ -36,7 +40,7 @@ dev = [
 ]
 
 [tool.setuptools]
-packages = ["mirror_common", "voice", "gestures"]
+packages = ["mirror_common", "voice", "gestures", "commands"]
 
 [tool.setuptools.package-data]
 voice = ["config.toml"]

@@ -1,0 +1,17 @@
+# "Gestures on" and "Gestures off" by voice, as a user service. deploy/pi/setup.sh installs it.
+# Works without the voice assistant (mirror-voice), and needs only a mic.
+# Start it, now and at every boot: systemctl --user enable --now mirror-commands
+# Logs: journalctl --user-unit mirror-commands -f
+
+[Unit]
+Description=Smart mirror voice commands
+After=pipewire.service
+
+[Service]
+WorkingDirectory=%h/magic-mirror/services
+ExecStart=%h/magic-mirror/services/.venv/bin/python -m commands
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
