@@ -103,7 +103,7 @@ Pipeline: wake word → speech-to-text → LLM → text-to-speech → speakers.
   - Pinch-and-drag: move a widget
   - Quick pinch: select (open palm hold in the first version)
   - Pinch with both hands: resize a widget
-  - Hold one open palm up for 2 seconds: turn gestures on. A fist turns them off
+  - Hold both open palms up for 2 seconds: turn gestures on. A fist turns them off
 - Send commands to MagicMirror² via a custom module (WebSocket or MMM-Remote-Control API).
 - Add debouncing and a confidence threshold so gestures don't fire by accident.
 - Measure FPS and CPU on the Pi 5; drop resolution for tracking if needed.
